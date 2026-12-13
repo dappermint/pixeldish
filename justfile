@@ -3,13 +3,14 @@ BUNDLE   := "lgbt.dappy.pixeldish"
 VERSION  := "0.9.9"
 APP      := "build/Pixeldish.app"
 BIN      := APP / "Contents/MacOS/Pixeldish"
-SWIFTC   := "/usr/bin/xcrun swiftc -target " + `/usr/bin/uname -m` + "-apple-macosx14.0"
+MIN_MACOS := `/usr/bin/plutil -extract LSMinimumSystemVersion raw -o - Info.plist`
+SWIFTC   := "/usr/bin/xcrun swiftc -target arm64-apple-macosx" + MIN_MACOS
 METAL    := env("METAL", "/usr/bin/xcrun metal")
 
 # needs Xcode's Metal Toolchain, the Command Line Tools have no metal compiler
 shader:
     mkdir -p build
-    {{METAL}} -mmacosx-version-min=14.0 -o build/shader.metallib src/render/shader.metal
+    {{METAL}} -mmacosx-version-min={{MIN_MACOS}} -o build/shader.metallib src/render/shader.metal
 
 build: shader icon
     #!/usr/bin/env bash

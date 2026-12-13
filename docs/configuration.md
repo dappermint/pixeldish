@@ -75,7 +75,8 @@ If a copy goes missing, open the original again and choose **Set Wallpaper**.
 
 ## nix-darwin
 
-Add Pixeldish to the inputs in `flake.nix`.
+The flake supports Apple silicon (`aarch64-darwin`) on macOS Tahoe 26 or
+later. Add Pixeldish to the inputs in `flake.nix`.
 
 ```nix
 inputs.pixeldish.url = "github:dappermint/pixeldish";

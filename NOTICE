@@ -9,6 +9,16 @@ Pixeldish comes without warranty. See LICENSE for the full terms.
 Source code for each release is available alongside the download at
 https://github.com/dappermint/pixeldish/releases
 
+Earlier releases
+
+Lia Yoffe also licenses all original Pixeldish work covered by this
+copyright in the published releases v0.2.0 through v0.9.9 inclusive under
+version 3 only of the GNU General Public License (GPL-3.0-only). For each
+of those releases, you may choose this licence or the MIT licence included
+in the original tag. Third-party material retains its own terms.
+
+Third-party notices
+
 The Utah teapot data in the Pipes generator carries the following notice
 from Silicon Graphics, Inc.
 

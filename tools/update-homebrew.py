@@ -30,6 +30,11 @@ def update(cask):
         contents, count = re.subn(rf'^  {key} "[^"]*"$', f'  {key} "{value}"', contents, flags=re.M)
         if count != 1:
             raise ValueError(f"expected one {key} in {cask}")
+    if tuple(map(int, version.split("."))) > (0, 9, 9):
+        requirements = "  depends_on arch: :arm64\n  depends_on macos: :tahoe"
+        contents = contents.replace("  depends_on macos: :sonoma", requirements)
+        if contents.count(requirements) != 1:
+            raise ValueError(f"unexpected platform requirements in {cask}")
     cask.write_text(contents)
     print(f"Verified {filename}: {digest}")
 

@@ -6,10 +6,7 @@
   outputs =
     { self, nixpkgs, ... }:
     let
-      systems = [
-        "aarch64-darwin"
-        "x86_64-darwin"
-      ];
+      systems = [ "aarch64-darwin" ];
       forAllSystems = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
 
       # same pins as Whisky so both repos format identically
@@ -88,7 +85,7 @@
             description = "Dithered procedural live wallpapers";
             homepage = "https://github.com/dappermint/pixeldish";
             license = pkgs.lib.licenses.gpl3Only;
-            platforms = pkgs.lib.platforms.darwin;
+            platforms = systems;
             mainProgram = "Pixeldish";
           };
         };

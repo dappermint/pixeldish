@@ -4,7 +4,8 @@
 
 ## Build the app
 
-You’ll need macOS 14 or later, Xcode and [just](https://github.com/casey/just).
+You’ll need an Apple silicon Mac running macOS Tahoe 26 or later,
+Xcode 26 or later and [just](https://github.com/casey/just).
 If `xcrun` can’t find the Metal compiler, run
 `xcodebuild -downloadComponent MetalToolchain`.
 

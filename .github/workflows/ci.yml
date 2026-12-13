@@ -11,9 +11,10 @@ permissions:
 
 jobs:
   check:
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v7
+      - run: xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
       - uses: DeterminateSystems/nix-installer-action@main
       - run: nix develop -c just lint
       - run: nix develop -c just test

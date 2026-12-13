@@ -52,8 +52,11 @@ turn a favourite photo into a dithered still.
 
 ## Install
 
-On an **Apple silicon Mac running macOS 14 Sonoma or later**,
-[download the DMG](https://github.com/dappermint/pixeldish/releases/latest),
+New builds require **Apple silicon and macOS Tahoe 26 or later**.
+If you’re still on Sonoma or Sequoia, [version 0.9.9](https://github.com/dappermint/pixeldish/releases/tag/v0.9.9)
+works on those too.
+
+[Download the DMG](https://github.com/dappermint/pixeldish/releases/latest),
 open it and drag **Pixeldish** into **Applications**.
 
 Pixeldish is signed ad hoc. Apple hasn’t notarised it. If macOS blocks the
@@ -96,5 +99,6 @@ You can turn it on in System Settings.
 Pixeldish is licensed under the [GNU General Public License, version 3 only](LICENSE)
 (`GPL-3.0-only`). See [NOTICE](NOTICE) for copyright and third-party credits.
 
-Releases up to and including [0.9.9](https://github.com/dappermint/pixeldish/blob/v0.9.9/LICENSE)
-remain available under the MIT licence.
+For releases **0.2.0 through 0.9.9**, you can choose [GPLv3 only](LICENSE)
+or the [original MIT licence](https://github.com/dappermint/pixeldish/blob/v0.9.9/LICENSE).
+The [grant for earlier releases](NOTICE) covers the original Pixeldish work.
