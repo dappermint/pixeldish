@@ -16,7 +16,7 @@ build: shader icon
     set -euo pipefail
     mkdir -p "{{APP}}/Contents/MacOS" "{{APP}}/Contents/Resources"
     {{SWIFTC}} -O -o "{{BIN}}" $(find src -name "*.swift")
-    cp build/shader.metallib "{{APP}}/Contents/Resources/"
+    cp build/shader.metallib LICENSE NOTICE "{{APP}}/Contents/Resources/"
     cp Info.plist "{{APP}}/Contents/"
     cp build/AppIcon.icns tools/DishTemplate*.png "{{APP}}/Contents/Resources/"
     # the screen saver ships inside the app, which installs it on launch; signed
@@ -25,7 +25,7 @@ build: shader icon
     rm -rf "$SAVER" && mkdir -p "$SAVER/Contents/MacOS" "$SAVER/Contents/Resources"
     {{SWIFTC}} -O -emit-library -module-name PixeldishSaver -o "$SAVER/Contents/MacOS/PixeldishSaver" \
         saver/view.swift src/app/prefs.swift $(find src/render -name "*.swift")
-    cp build/shader.metallib "$SAVER/Contents/Resources/"
+    cp build/shader.metallib LICENSE NOTICE "$SAVER/Contents/Resources/"
     cp saver/Info.plist "$SAVER/Contents/"
     codesign -s - -f "$SAVER"
     codesign -s - -f "{{APP}}"

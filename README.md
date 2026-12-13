@@ -91,4 +91,10 @@ You can turn it on in System Settings.
 - [Save a pattern](docs/guide.md#keep-a-pattern) · [Set up a second display](docs/guide.md#set-up-a-second-display) · [Use a photo](docs/guide.md#use-a-photo)
 - [Keyboard shortcuts](docs/guide.md#keyboard-shortcuts) · [Share a pattern](docs/configuration.md) · [Build and test Pixeldish](docs/development.md)
 
-[MIT licence](LICENSE)
+## Licence
+
+Pixeldish is licensed under the [GNU General Public License, version 3 only](LICENSE)
+(`GPL-3.0-only`). See [NOTICE](NOTICE) for copyright and third-party credits.
+
+Releases up to and including [0.9.9](https://github.com/dappermint/pixeldish/blob/v0.9.9/LICENSE)
+remain available under the MIT licence.

@@ -64,6 +64,8 @@
               ./saver
               ./tools
               ./Info.plist
+              ./LICENSE
+              ./NOTICE
               ./justfile
             ];
           };
@@ -85,7 +87,7 @@
           meta = {
             description = "Dithered procedural live wallpapers";
             homepage = "https://github.com/dappermint/pixeldish";
-            license = pkgs.lib.licenses.mit;
+            license = pkgs.lib.licenses.gpl3Only;
             platforms = pkgs.lib.platforms.darwin;
             mainProgram = "Pixeldish";
           };

@@ -1,8 +1,8 @@
 import Foundation
 import simd
 
-// SGI GLAUX teapot.c / teapot.h (Copyright 1993 Silicon Graphics, Inc.,
-// unrestricted permission to use, copy, modify, and distribute without fee).
+// SGI GLAUX teapot.c / teapot.h. Copyright 1993 Silicon Graphics, Inc.
+// See NOTICE for the permission and warranty terms for the teapot data.
 // Scaled by 1.25 and rotated upright (+Y up) to match Win98 auxSolidTeapot(2.5 * r).
 enum UtahTeapot {
     static func append(
