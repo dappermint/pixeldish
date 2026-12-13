@@ -13,11 +13,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     var lastError: String?
     private var ticks = 0
     private let probe = ProcessInfo.processInfo.environment["PIXELDISH_PROBE"] != nil
+    private var launchPort: CFMessagePort?
 
     var mainID: String { displays.first?.id ?? "" }
     var live: Bool { Pref.d.bool(forKey: "animate") && !ProcessInfo.processInfo.isLowPowerModeEnabled }
 
     func applicationDidFinishLaunching(_ n: Notification) {
+        let background = backgroundLaunch
+        if !probe { claimInstance(background: background) }
         Pref.register()
         NSApp.setActivationPolicy(.accessory)
         if probe {
@@ -32,9 +35,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             wall.onError = { [weak self] in self?.report($0) }
             loadConfig()
             observeDisplays()
-            if !backgroundLaunch { openEditor() }
+            if !background { openEditor() }
         }
         Timer.scheduledTimer(withTimeInterval: 1.0 / 20, repeats: true) { [weak self] _ in self?.tick() }
+    }
+
+    // Nix starts the store binary, but launchers open a separate copy in Applications.
+    // One named port owns the session and queues editor requests even during startup.
+    private func claimInstance(background: Bool) {
+        let id = Bundle.main.bundleIdentifier ?? "lgbt.dappy.pixeldish"
+        let name = "\(id).openEditor" as CFString
+        // Retry if another copy starts or quits between lookup and registration.
+        for _ in 0 ..< 2 {
+            if let owner = CFMessagePortCreateRemote(nil, name) {
+                if background { exit(EXIT_SUCCESS) }
+                NSApp.yieldActivation(toApplicationWithBundleIdentifier: id)
+                if CFMessagePortSendRequest(owner, 0, nil, 1, 0, nil, nil) == kCFMessagePortSuccess {
+                    exit(EXIT_SUCCESS)
+                }
+            } else if let port = CFMessagePortCreateLocal(nil, name, { _, _, _, _ in
+                (NSApp.delegate as? AppDelegate)?.openEditor()
+                return nil
+            }, nil, nil) {
+                launchPort = port
+                CFMessagePortSetDispatchQueue(port, .main)
+                return
+            }
+        }
+        NSLog("Could not open the Pixeldish editor or register its launch port.")
+        exit(EXIT_FAILURE)
     }
 
     private var backgroundLaunch: Bool {
@@ -103,12 +132,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
     }
 
-    func selectDisplay(_ id: String) {
+    func selectDisplay(_ id: String, keepingPreview: Bool = false) {
         guard let model, displays.contains(where: { $0.id == id }) else { return }
         let look = assignments.look(for: id, main: mainID) ?? WallpaperLook.presets[0]
-        model.load(look, displayID: id)
+        model.load(look, displayID: id, keepingPreview: keepingPreview)
         model.mirrored = assignments.followsMain(id, main: mainID)
-        if let photo = look.photo, !FileManager.default.isReadableFile(atPath: photo.path) {
+        if let photo = model.draft.photo, !FileManager.default.isReadableFile(atPath: photo.path) {
             model.message = "The local photo is missing. Choose it again or select a different look."
         }
     }

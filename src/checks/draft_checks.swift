@@ -25,7 +25,7 @@ func draftChecks() -> [(String, Bool)] {
     model.load(WallpaperLook(pattern: [:], photo: photo), displayID: "second")
     let cleared = !model.isDirty && !model.undoManager.canUndo && !model.undoManager.canRedo
     model.set("invert", true, label: "Invert")
-    return mirrorDraftChecks() + [
+    return mirrorDraftChecks() + newPatternChecks() + [
         ("one undo reverses a whole slider drag", reversed && redone),
         ("changing shapes clears previous shape parameters", inclination == 75),
         ("custom colours survive switching between palettes", restored),
@@ -59,5 +59,35 @@ private func mirrorDraftChecks() -> [(String, Bool)] {
         ("mirroring is undoable even with identical looks", staged && undone),
         ("custom edits undo back to staged mirroring", customized && restored),
         ("changing displays clears staged mirroring", !model.mirrorOnApply && !model.isDirty)
+    ]
+}
+
+private func newPatternChecks() -> [(String, Bool)] {
+    let model = EditorModel()
+    let photo = WallpaperLook(pattern: ["name": "Example", "invert": true], photo: URL(fileURLWithPath: "/tmp/example"))
+    let target = WallpaperLook(["shape": "Drift"])
+    model.load(photo, displayID: "main")
+    model.newPattern("Echo")
+    let fresh = model.draft
+    let valid = fresh.shape == "Echo" && fresh.photo == nil && fresh.pattern["name"] == nil
+        && fresh.pattern["invert"] as? Bool == false && model.isDirty
+    model.undoManager.undo()
+    let restored = model.draft == photo && !model.isDirty
+    model.undoManager.redo()
+    model.load(target, displayID: "second", keepingPreview: true)
+    let carried = model.draft == fresh && model.selectedID == "second" && model.isDirty
+    model.undoManager.undo()
+    let undone = model.draft == target && !model.isDirty && !model.undoManager.canUndo
+    model.stageMirror(photo)
+    model.load(target, displayID: "main", keepingPreview: true)
+    return [
+        ("new pattern uses generator defaults and drops the photo", valid),
+        ("undoing a new pattern recovers the previous draft", restored),
+        ("keeping a preview moves it to the chosen display", carried),
+        ("undo after switching restores the destination wallpaper", undone),
+        (
+            "carrying a preview keeps the photo but does not transfer a mirror link",
+            model.draft == photo && !model.mirrorOnApply
+        )
     ]
 }

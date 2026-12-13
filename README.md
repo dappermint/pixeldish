@@ -39,9 +39,11 @@ Use **Shuffle** in the menu bar to change the desktop directly.
 
 ## Make your first wallpaper
 
-1. **Choose a display and a look.** A fresh install previews **Light Echo**
-   and leaves the desktop alone. Pick a preset in the sidebar or choose
-   **File → Open Photo**.
+1. **Choose a starting point.** Click **New Pattern** above the sidebar
+   or press **⌘N** to browse all 35 generators. Pick one to start with its
+   default controls and a fresh seed. You can also pick a preset or choose
+   **File → Open Photo**. A fresh install previews **Light Echo** and leaves
+   the desktop alone.
 2. **Experiment in the preview.** It stays above the controls as you scroll.
    Try increasing **Dust depth** to separate the light fronts, then narrow
    **Pulse width** to pick out fine filaments. **Reseed** changes the clouds.
@@ -54,13 +56,17 @@ Use **Variations…** beside a thumbnail to compare palettes or dithers on the
 same frame. The first thumbnail is the original. You can rename or delete
 your saved looks from the same menu.
 
-Switching displays or closing the editor discards unapplied changes. When
-the last window closes, the Dock icon disappears and the wallpaper keeps
-running. Click the radio dish to reopen the editor on the current wallpaper,
-pause animation, shuffle, go back or quit. Quitting leaves a still image
-on the desktop.
+Closing the editor discards unapplied changes. When the last window closes,
+the Dock icon disappears and the wallpaper keeps running. Click the radio dish
+to reopen the editor on the current wallpaper, pause animation, shuffle,
+go back or quit. Quitting leaves a still image on the desktop.
 
 ### Displays and shuffle
+
+Click **Displays** above the preview to see each connected monitor, its
+wallpaper and whether it follows the main display. Select a monitor to edit
+it. If you have unapplied changes, **Keep Preview** carries the draft to
+that monitor. **Discard Edits** loads its current wallpaper instead.
 
 | To do this | Choose |
 | --- | --- |
@@ -152,6 +158,8 @@ R2, Halftone, Lines, Diamond, ASCII and Benday.
 
 | Editor command | Shortcut |
 | --- | --- |
+| New Pattern | ⌘N |
+| Displays | ⇧⌘D |
 | Open Photo | ⌘O |
 | Save Look | ⌘S |
 | Export PNG | ⌘E |
@@ -227,10 +235,11 @@ Import the module in your Darwin configuration with the `pixeldish` input in sco
 }
 ```
 
-The module starts Pixeldish in the background through launchd. Leave
-**Open at Login** off in the app. The module writes `/etc/pixeldish/config.kyaml`
-and validates it with `--check` during the build. The `pattern` option also
-accepts a copied recipe or the ID of a saved entry.
+The module starts Pixeldish in the background through launchd. Opening
+Pixeldish from Applications or a launcher brings up that same instance’s
+editor. Leave **Open at Login** off in the app. The module writes
+`/etc/pixeldish/config.kyaml` and validates it with `--check` during the build.
+The `pattern` option also accepts a copied recipe or the ID of a saved entry.
 
 Managed settings and the main generator take precedence at launch and on
 config reload. Independent assignments and photos stay local. Removing a
@@ -244,14 +253,15 @@ the Metal Toolchain. If needed, install the shader compiler with
 `xcodebuild -downloadComponent MetalToolchain`.
 
 ```sh
-just build      # build/Pixeldish.app, including the screen saver
-just test       # offscreen self-tests and palette/dither audit
-just audit      # palette/dither audit only
-just sheet      # build/contact-sheet.png with every shape and dither
-just dmg        # build/Pixeldish-<version>.dmg
-just install    # copy the app to /Applications
-just run        # install and launch
-just uninstall  # remove the installed app and its preferences
+just build       # build/Pixeldish.app, including the screen saver
+just test        # offscreen self-tests and palette/dither audit
+just test-launch # open two isolated copies and verify they share one editor
+just audit       # palette/dither audit only
+just sheet       # build/contact-sheet.png with every shape and dither
+just dmg         # build/Pixeldish-<version>.dmg
+just install     # copy the app to /Applications
+just run         # install and launch
+just uninstall   # remove the installed app and its preferences
 ```
 
 Run `nix develop` for pinned SwiftFormat and SwiftLint versions. Before a

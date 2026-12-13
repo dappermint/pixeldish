@@ -14,12 +14,24 @@ struct EditorView: View {
     var body: some View {
         let activeID = photo ? nil : model.draft.id
         HSplitView {
-            GalleryView(
-                activeID: activeID,
-                onApply: { model.replaceDraft(WallpaperLook(pattern: $0), action: "Select Look") },
-                onRename: { model.app?.renameSaved($0, to: $1) },
-                onDelete: { model.app?.deleteSaved($0) }
-            )
+            VStack(spacing: 0) {
+                Button {
+                    model.choosingPattern = true
+                } label: {
+                    Label("New Pattern…", systemImage: "plus")
+                        .fontWeight(.medium)
+                        .frame(maxWidth: .infinity)
+                }
+                .controlSize(.large)
+                .padding(12)
+                Divider()
+                GalleryView(
+                    activeID: activeID,
+                    onApply: { model.replaceDraft(WallpaperLook(pattern: $0), action: "Select Look") },
+                    onRename: { model.app?.renameSaved($0, to: $1) },
+                    onDelete: { model.app?.deleteSaved($0) }
+                )
+            }
             .frame(minWidth: 220, idealWidth: 240, maxWidth: 270)
             VStack(spacing: 0) {
                 preview
@@ -31,12 +43,16 @@ struct EditorView: View {
                     pattern
                 }
                 .formStyle(.grouped)
+                .id(photo ? "Photo" : model.draft.shape)
                 Divider()
                 actions(activeID)
             }
             .frame(minWidth: 440, maxWidth: .infinity)
         }
         .frame(minWidth: 680, minHeight: 530)
+        .sheet(isPresented: $model.choosingPattern) {
+            NewPatternView(onCreate: model.newPattern)
+        }
         .onChange(of: savedData, initial: true) { _, data in
             savedIDs = Set(savedLooks(data).compactMap { $0["id"] as? String })
         }
@@ -47,29 +63,7 @@ struct EditorView: View {
 
     private var preview: some View {
         VStack(spacing: 10) {
-            HStack {
-                Picker("Display", selection: Binding(
-                    get: { model.selectedID },
-                    set: { model.app?.selectDisplay($0) }
-                )) {
-                    ForEach(model.displays) { Text($0.name).tag($0.id) }
-                }
-                Spacer()
-                if model.selectedID != model.displays.first?.id {
-                    if model.mirrorOnApply || (model.mirrored && !model.isDirty) {
-                        Label(
-                            model.mirrorOnApply ? "Will Mirror Main" : "Mirroring Main",
-                            systemImage: "rectangle.on.rectangle"
-                        )
-                        .foregroundStyle(.secondary)
-                        .help(model.mirrorOnApply ? "Choose Set Wallpaper to follow the main display." :
-                            "Edit this look and choose Set Wallpaper to give this display its own look.")
-                    } else {
-                        Button("Mirror Main Display") { model.app?.mirrorMain() }
-                            .help("Preview the main display’s wallpaper and keep them linked after applying.")
-                    }
-                }
-            }
+            DisplayControls(model: model)
             Color(nsColor: .underPageBackgroundColor)
                 .aspectRatio(display?.aspect ?? 16 / 9, contentMode: .fit)
                 .overlay {

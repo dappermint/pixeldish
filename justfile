@@ -44,6 +44,10 @@ lint:
 test: build audit
     "{{BIN}}" --selftest
 
+# Two paths with the same bundle ID, as on a Mac with nix-darwin.
+test-launch: build
+    /usr/bin/xcrun swift tools/test-launch.swift "{{APP}}"
+
 # dev-only, so it gets its own binary and never ships in the bundle
 audit: shader
     {{SWIFTC}} -O -D AUDIT -o build/audit $(find src dev -name "*.swift")

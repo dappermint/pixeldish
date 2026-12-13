@@ -6,6 +6,8 @@ final class EditorModel: ObservableObject {
     @Published var displays: [DisplayChoice] = []
     @Published var selectedID = ""
     @Published var mirrored = false
+    @Published var choosingPattern = false
+    @Published var choosingDisplay = false
     @Published var playing = true
     @Published var message: String?
     @Published private(set) var draft = WallpaperLook(pattern: [:])
@@ -18,7 +20,8 @@ final class EditorModel: ObservableObject {
 
     var isDirty: Bool { mirrorOnApply || draft != original }
 
-    func load(_ look: WallpaperLook, displayID: String) {
+    func load(_ look: WallpaperLook, displayID: String, keepingPreview: Bool = false) {
+        let previous = draft
         undoManager.removeAllActions()
         dragStart = nil
         message = nil
@@ -27,6 +30,11 @@ final class EditorModel: ObservableObject {
         mirrorOnApply = false
         custom = look.pattern["custom"] as? [String]
         draft = look
+        if keepingPreview { replaceDraft(previous, action: "Keep Preview") }
+    }
+
+    func newPattern(_ shape: String) {
+        replaceDraft(WallpaperLook(["shape": shape, "seed": timeSeed()]), action: "New Pattern")
     }
 
     func stageMirror(_ look: WallpaperLook) {

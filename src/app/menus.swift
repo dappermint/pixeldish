@@ -34,6 +34,7 @@ extension AppDelegate: NSMenuDelegate, NSMenuItemValidation {
         window.addItem(withTitle: "Zoom", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
         window.addItem(.separator())
         window.command("Show Pixeldish", #selector(openEditor), "0", self)
+        window.command("Displays…", #selector(chooseDisplay), "D", self)
         NSApp.windowsMenu = window
         NSApp.mainMenu = bar
     }
@@ -49,8 +50,19 @@ extension AppDelegate: NSMenuDelegate, NSMenuItemValidation {
         status = item
     }
 
+    @objc func choosePattern() {
+        openEditor()
+        model?.choosingPattern = true
+    }
+
+    @objc func chooseDisplay() {
+        openEditor()
+        model?.choosingDisplay = true
+    }
+
     private func editorCommands(_ bar: NSMenu) {
         let file = bar.section("File")
+        file.command("New Pattern…", #selector(choosePattern), "n", self)
         file.command("Open Photo…", #selector(pickPhoto), "o", self)
         file.command("Save Look", #selector(saveLook), "s", self)
         file.command("Export PNG…", #selector(exportPNG), "e", self)
@@ -76,6 +88,8 @@ extension AppDelegate: NSMenuDelegate, NSMenuItemValidation {
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         switch menuItem.action {
+        case #selector(choosePattern), #selector(chooseDisplay):
+            return editor?.attachedSheet == nil
         case #selector(openSettings), #selector(openEditor), #selector(toggleAnimation),
              #selector(shuffleWallpaper(_:)), #selector(previousWallpaper(_:)): return true
         default:
@@ -91,6 +105,9 @@ extension AppDelegate: NSMenuDelegate, NSMenuItemValidation {
         menu.removeAllItems()
         menu.autoenablesItems = false
         menu.command("Open Pixeldish", #selector(openEditor), "", self)
+        let available = editor?.attachedSheet == nil
+        menu.command("New Pattern…", #selector(choosePattern), "", self).isEnabled = available
+        menu.command("Displays…", #selector(chooseDisplay), "", self).isEnabled = available
         menu.addItem(.separator())
         let title = Pref.d.bool(forKey: "animate") ? "Pause Animation" : "Resume Animation"
         menu.command(title, #selector(toggleAnimation), "", self)

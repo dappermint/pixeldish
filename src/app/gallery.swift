@@ -283,7 +283,7 @@ private struct RenameLookView: View {
     }
 }
 
-private struct GalleryImage: View {
+struct GalleryImage: View {
     let look: WallpaperLook
     let thumbnails: GalleryThumbnails
     @ViewState private var image: CGImage?
