@@ -6,21 +6,13 @@
 [Displays](#set-up-a-second-display) · [Shuffle](#shuffle-or-go-back) ·
 [Photos](#use-a-photo) · [Shortcuts](#keyboard-shortcuts)
 
-Choose a display above the preview, then pick a pattern in the sidebar.
-Scroll through the controls to change it. Only **Set Wallpaper** applies
-your edits to the desktop.
+Click **New Pattern** (⌘N) above the sidebar to browse the 35 generators.
+Try typing “Echo” and pressing Return. To start from a pattern you’ve
+already saved, pick it in **Library**.
 
-Two versions of the editor show 0.9.9. Check the sidebar to see which
-one you have. The [download](https://github.com/dappermint/pixeldish/releases/tag/v0.9.9)
-and Homebrew have **Presets** and **Saved**. Builds from `main` have a
-single **Library**.
-
-| Task | Presets and Saved | Library |
-| --- | --- | --- |
-| Pick a generator | Choose **Shape** below the preview | Click **New Pattern** or press ⌘N |
-| Change monitors | Use the **Display** picker | Click **Displays** or press ⇧⌘D |
-| Save a copy | **Save Look** (⌘S) | **Save Pattern** (⌘S) |
-| Shuffle my collection | Select **Saved Looks** in Settings | Select **Library** in Settings |
+If you have several screens, click **Displays** (⇧⌘D) to choose one.
+As you change the controls, watch the preview above them. Your edits
+stay there until you click **Set Wallpaper**.
 
 ## Try the four wallpapers
 
@@ -79,11 +71,8 @@ to see more flashes, or reduce **Loops** to follow individual arcs.
 
 ## Keep a pattern
 
-Press **⌘S** to save your own copy. If you want a single frame, **Export PNG**
-saves it at the selected display’s resolution.
-
-If your sidebar has **Presets**, **Save Look** adds your copy to **Saved**
-and leaves the original alone.
+Choose **Save Pattern** (⌘S) to add a copy to your library. If you want a
+single frame, **Export PNG** saves it at the selected display’s resolution.
 
 In **Library**, open the **…** menu beside a pattern to change it.
 
@@ -106,9 +95,8 @@ you reconnect the monitor.
 
 To link the wallpapers again, choose **Mirror Main Display**, then **Set Wallpaper**.
 
-If your sidebar has **Presets**, **save your edits before switching displays**.
-Switching discards the draft. If you have **Library**, choose **Keep Preview**
-to take your draft to the other display or **Discard Edits** to load its wallpaper.
+If you switch displays while editing, choose **Keep Preview** to take your
+draft with you or **Discard Edits** to load the other display’s wallpaper.
 
 If two monitors swap wallpapers after you reconnect them, their adapters
 may be reporting the same display ID.
@@ -124,9 +112,8 @@ radio dish menu changes the desktop immediately.
 
 Turn on **Shuffle Every Hour** in **Settings → Shuffle** for automatic
 changes. Choose **Generated Patterns** for fresh combinations or **Library**
-(**Saved Looks** in the download) to cycle through your collection. Each
-independent display remembers its place across restarts. If the collection
-is empty, the wallpaper stays put.
+to cycle through your collection. Each independent display remembers its
+place across restarts. If the collection is empty, the wallpaper stays put.
 
 ## Use a photo
 
@@ -174,8 +161,8 @@ Protodisk, Magnetar and Wake. These slow down when other windows cover them.
 
 | Action | Shortcut |
 | --- | --- |
-| New Pattern (Library only) | ⌘N |
-| Displays (Library only) | ⇧⌘D |
+| New Pattern | ⌘N |
+| Displays | ⇧⌘D |
 | Open Photo | ⌘O |
 | Save a pattern | ⌘S |
 | Export PNG | ⌘E |

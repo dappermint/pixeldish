@@ -52,9 +52,9 @@ turn a favourite photo into a dithered still.
 
 ## Install
 
-New builds require **Apple silicon and macOS Tahoe 26 or later**.
-If you’re still on Sonoma or Sequoia, [version 0.9.9](https://github.com/dappermint/pixeldish/releases/tag/v0.9.9)
-works on those too.
+Pixeldish 1.0 requires **Apple silicon and macOS Tahoe 26 or later**.
+On an Apple silicon Mac running Sonoma or Sequoia, use
+[version 0.9.9](https://github.com/dappermint/pixeldish/releases/tag/v0.9.9).
 
 [Download the DMG](https://github.com/dappermint/pixeldish/releases/latest),
 open it and drag **Pixeldish** into **Applications**.
@@ -76,7 +76,8 @@ only to the Pixeldish cask. To update, run `brew upgrade --cask pixeldish`.
 ## Try Light Echo
 
 The first time you open Pixeldish, **Light Echo** is already in the preview.
-If you have more than one screen, choose one above the preview first.
+If you have more than one screen, click **Displays** above the preview
+and choose one first.
 
 Turn down **Pulse width** and watch the thin rings catch the edges of the
 clouds. Scroll down to **Reseed** for a different patch of sky. Liked the
