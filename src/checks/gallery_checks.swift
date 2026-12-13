@@ -27,7 +27,7 @@ func galleryChecks() -> [(String, Bool)] {
     let fresh = edited.next(in: ["a", "new"], current: "a")
     let empty = edited.next(in: [], current: fresh)
     let only = edited.next(in: ["only"], current: "only")
-    return [
+    return starterChecks() + [
         (
             "four distinct palette and dither previews include the original first",
             [palettes, dithers].allSatisfy { $0.count == 4 && Set($0.map(\.id)).count == 4 && $0.first?.id == base.id }
@@ -50,5 +50,24 @@ func galleryChecks() -> [(String, Bool)] {
             "saved shuffle handles added, removed, empty and single looks",
             fresh == "new" && empty == nil && only == "only"
         )
+    ]
+}
+
+private func starterChecks() -> [(String, Bool)] {
+    let fresh = WallpaperLook.addingStarters(to: [])
+    let mine = withID(["name": "Mine", "shape": "Torus"])
+    var renamed = withID(WallpaperLook.starters[0].pattern)
+    renamed["name"] = "My echo"
+    let upgraded = WallpaperLook.addingStarters(to: [mine, renamed])
+    let twice = WallpaperLook.addingStarters(to: upgraded)
+    return [
+        ("two editable starter patterns", fresh.map(WallpaperLook.init).map(\.name) == ["Light Echo", "Ember Wake"]),
+        ("starter patterns have portable ids", fresh.allSatisfy {
+            $0["id"] as? String == patternID($0) && patternProblems($0).isEmpty
+        }),
+        ("upgrading keeps names and order", upgraded.map(WallpaperLook.init).map(\.name) == [
+            "Mine", "My echo", "Ember Wake"
+        ]),
+        ("a repeated load never duplicates starters", twice.map(WallpaperLook.init) == upgraded.map(WallpaperLook.init))
     ]
 }

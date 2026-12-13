@@ -21,7 +21,7 @@ let
   # never drifts from the app's
   patternType = types.submodule {
     options = {
-      name = opt types.str "label shown in the saved list";
+      name = opt types.str "label shown in the pattern library";
       shape = opt types.str "Drift, Shepard, ... Torus, Kerr, Binary, Cygnus, Echo";
       dither = opt types.str "Smooth, Poster, Bayer 2/4/8/16, Noise, R2, Halftone, Lines, Diamond, ASCII, Benday";
       palette = opt types.str "palette name, or Custom together with `custom`";
@@ -69,7 +69,7 @@ in
         default = null;
         description = "shuffle every hour";
       };
-      shuffleSavedOnly = opt types.bool "shuffle through saved looks before repeating";
+      shuffleSavedOnly = opt types.bool "shuffle through the pattern library before repeating";
     };
     pattern = mkOption {
       type = types.nullOr patternOrString;
@@ -91,7 +91,7 @@ in
     saved = mkOption {
       type = types.listOf patternOrString;
       default = [ ];
-      description = "patterns listed under Saved in the app: options or KYAML from Copy pattern";
+      description = "patterns in the library, specified as options or KYAML from Copy Pattern";
     };
   };
 

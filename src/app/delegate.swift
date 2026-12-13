@@ -134,7 +134,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     func selectDisplay(_ id: String, keepingPreview: Bool = false) {
         guard let model, displays.contains(where: { $0.id == id }) else { return }
-        let look = assignments.look(for: id, main: mainID) ?? WallpaperLook.presets[0]
+        let look = assignments.look(for: id, main: mainID)
+            ?? savedLooks().first.map(WallpaperLook.init) ?? WallpaperLook(pattern: [:])
         model.load(look, displayID: id, keepingPreview: keepingPreview)
         model.mirrored = assignments.followsMain(id, main: mainID)
         if let photo = model.draft.photo, !FileManager.default.isReadableFile(atPath: photo.path) {

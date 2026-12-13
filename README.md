@@ -34,27 +34,36 @@ before deciding whether to open it.
 
 **Upgrading from 0.9.5?** Open Pixeldish from Applications or the new radio
 dish in the menu bar. Gallery and Editor now share one window. Your existing
-wallpaper and saved looks load automatically. **⌘R** shuffles the preview.
+wallpaper and saved patterns load automatically. **⌘R** shuffles the preview.
 Use **Shuffle** in the menu bar to change the desktop directly.
 
 ## Make your first wallpaper
 
 1. **Choose a starting point.** Click **New Pattern** above the sidebar
    or press **⌘N** to browse all 35 generators. Pick one to start with its
-   default controls and a fresh seed. You can also pick a preset or choose
-   **File → Open Photo**. A fresh install previews **Light Echo** and leaves
-   the desktop alone.
+   default controls and a fresh seed. You can also pick a pattern from your
+   library or choose **File → Open Photo**. A fresh install previews
+   **Light Echo** and leaves the desktop alone.
 2. **Experiment in the preview.** It stays above the controls as you scroll.
    Try increasing **Dust depth** to separate the light fronts, then narrow
    **Pulse width** to pick out fine filaments. **Reseed** changes the clouds.
    Undo rolls back a whole slider drag.
-3. **Decide what to keep.** **Save Look** adds the generator recipe to
+3. **Decide what to keep.** **Save Pattern** adds the generator recipe to
    your library. **Export PNG** renders the draft at the selected display’s
    resolution. Only **Set Wallpaper** applies your edits to the desktop.
 
-Use **Variations…** beside a thumbnail to compare palettes or dithers on the
-same frame. The first thumbnail is the original. You can rename or delete
-your saved looks from the same menu.
+### Pattern library
+
+**Light Echo** and **Ember Wake** start your library. On upgrade, Pixeldish
+adds only the missing starters and keeps your existing patterns and names.
+You can edit, rename or delete either starter. Deleted patterns stay deleted.
+
+Select a pattern to customise it in the preview. Use **Save Pattern** (⌘S)
+to keep a new copy. To update an existing pattern, open its **…** menu,
+choose **Replace with Preview** and confirm. This keeps its name and position.
+The same menu offers **Variations**, **Rename** and **Delete**. Patterns marked
+**Managed** come from Nix. Edit one and save a local copy to customise it.
+Library changes leave the desktop alone until you choose **Set Wallpaper**.
 
 Closing the editor discards unapplied changes. When the last window closes,
 the Dock icon disappears and the wallpaper keeps running. Click the radio dish
@@ -71,7 +80,7 @@ that monitor. **Discard Edits** loads its current wallpaper instead.
 | To do this | Choose |
 | --- | --- |
 | Give a new monitor the same look as the main display | Connect it. It follows the main display automatically. |
-| Give one monitor its own wallpaper | Select it, edit a look and choose **Set Wallpaper**, or shuffle that monitor from the menu bar. |
+| Give one monitor its own wallpaper | Select it, edit a pattern and choose **Set Wallpaper**, or shuffle that monitor from the menu bar. |
 | Link the monitor again | **Mirror Main Display** followed by **Set Wallpaper** |
 | Shuffle all independent wallpapers and keep mirrors linked | **Shuffle → All Displays** in the menu bar |
 | Go back one wallpaper on a monitor | **Previous Wallpaper** in the menu bar, then the display |
@@ -79,9 +88,9 @@ that monitor. **Discard Edits** loads its current wallpaper instead.
 Pixeldish remembers physical displays by their macOS UUID. Adapters reporting
 duplicate identities can make monitors hard to distinguish after reconnection.
 
-In **Settings → Shuffle**, choose generated patterns or saved looks and turn
+In **Settings → Shuffle**, choose **Generated Patterns** or **Library** and turn
 on hourly shuffle if you want it. Each independent display remembers its own
-place in the saved collection across restarts. Managed looks count too.
+place in the library across restarts. Managed patterns count too.
 An empty collection leaves the wallpaper unchanged.
 
 ### Photos, screen saver and power
@@ -90,7 +99,7 @@ An empty collection leaves the wallpaper unchanged.
   `~/Library/Application Support/Pixeldish/Photos`. You can move the original.
   Copies referenced by the last 24 changes per display stay available for
   **Previous Wallpaper**. If a local copy goes missing, choose a replacement.
-- **Sharing.** Photo drafts support **Export PNG**. **Save Look** and **Copy
+- **Sharing.** Photo drafts support **Export PNG**. **Save Pattern** and **Copy
   Pattern** are disabled for photos. To share colours from an image, choose
   **Palette from Photo** on a generator. Only the five colours go into the recipe.
 - **Screen saver.** Pixeldish installs and updates `Pixeldish.saver` in
@@ -102,7 +111,7 @@ An empty collection leaves the wallpaper unchanged.
   These simulations slow down as windows cover the display.
 
 To remove the Homebrew app, use `brew uninstall --cask pixeldish`.
-Adding `--zap` also removes the configuration, saved looks, local photo
+Adding `--zap` also removes the configuration, saved patterns, local photo
 copies, screen saver and wallpaper stills. Keep any files you need first.
 
 ## Gallery
@@ -161,7 +170,7 @@ R2, Halftone, Lines, Diamond, ASCII and Benday.
 | New Pattern | ⌘N |
 | Displays | ⇧⌘D |
 | Open Photo | ⌘O |
-| Save Look | ⌘S |
+| Save Pattern | ⌘S |
 | Export PNG | ⌘E |
 | Set Wallpaper | ⌘Return |
 | Undo / Redo | ⌘Z / ⇧⌘Z |
@@ -172,17 +181,17 @@ R2, Halftone, Lines, Diamond, ASCII and Benday.
 | Close window | ⌘W |
 | Quit | ⌘Q |
 
-## Share and configure looks
+## Share and configure patterns
 
 **Copy Pattern** puts a one-line [KYAML](https://kubernetes.io/docs/reference/encodings/kyaml/)
 recipe on the clipboard. **Paste Pattern** previews a recipe or the ID of a
-saved look. Try copying this line to recreate the Light Echo preset.
+saved pattern. Try copying this line to recreate the Light Echo starter.
 
 ```yaml
 {shape: "Echo", palette: "Void", dither: "Bayer 8", seed: 128.641, pixelSize: 1, grain: 0, vignette: 0, warp: 0.5, params: {period: 30, width: 1, depth: 1, density: 1}}
 ```
 
-Pixeldish stores settings, saved looks and the main generator in
+Pixeldish stores settings, saved patterns and the main generator in
 `~/.config/pixeldish/config.kyaml` or under `$XDG_CONFIG_HOME`. You can omit
 `pattern` to save preferences without choosing a wallpaper. Display assignments,
 history and photo paths stay local.
@@ -202,7 +211,7 @@ history and photo paths stay local.
 
 Omitted fields take their defaults. A `Custom` palette includes five
 `#rrggbb` strings in `custom`. The UUIDv5 pattern ID comes from the normalized
-recipe, so renaming a look preserves its ID. Check a file and print its IDs with
+recipe, so renaming a pattern preserves its ID. Check a file and print its IDs with
 
 ```sh
 /Applications/Pixeldish.app/Contents/MacOS/Pixeldish --check ~/.config/pixeldish/config.kyaml
@@ -243,7 +252,7 @@ The `pattern` option also accepts a copied recipe or the ID of a saved entry.
 
 Managed settings and the main generator take precedence at launch and on
 config reload. Independent assignments and photos stay local. Removing a
-managed setting or saved look reveals the local version again. Building the
+managed setting or saved pattern reveals the local version again. Building the
 package needs `sandbox = false` or `relaxed` so Nix can use the Mac’s toolchain.
 
 ## Build and test

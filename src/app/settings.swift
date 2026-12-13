@@ -42,7 +42,7 @@ struct SettingsView: View {
                 Toggle("Shuffle Every Hour", isOn: $autoShuffle)
                 Picker("Choose From", selection: $savedOnly) {
                     Text("Generated Patterns").tag(false)
-                    Text("Saved Looks").tag(true)
+                    Text("Library").tag(true)
                 }
                 Text("Each display shuffles independently unless it mirrors the main display.")
                     .font(.callout).foregroundStyle(.secondary)

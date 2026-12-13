@@ -20,7 +20,7 @@ extension AppDelegate {
         if let look = shuffled(model.draft, display: nil) {
             model.replaceDraft(look, action: "Shuffle Preview")
         } else {
-            model.message = "Save another look to shuffle through Saved Looks."
+            model.message = "Add another pattern to your library to shuffle."
         }
     }
 

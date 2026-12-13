@@ -49,24 +49,33 @@ extension AppDelegate {
         updateDisplays()
     }
 
-    @objc func saveLook() {
-        guard let look = model?.draft, look.photo == nil else { return }
-        let saved = savedLooks()
+    @objc func savePattern() { saveDraft(replacing: nil) }
+
+    func saveDraft(replacing id: String?) {
+        guard let model, model.draft.photo == nil else { return }
+        let look = model.draft
+        var saved = savedLooks()
         guard !saved.contains(where: { $0["id"] as? String == look.id }) else {
-            model?.message = "This look is already saved."
+            model.message = "This pattern is already in your library."
             return
         }
         var pattern = withID(look.pattern)
-        if pattern["name"] == nil { pattern["name"] = "\(look.palette) \(look.shape)" }
-        storeLooks([pattern] + saved)
-        Config.save()
-        model?.message = Config.lastError ?? "Look saved."
+        if let id {
+            guard !Config.managedIDs.contains(id), let index = saved.firstIndex(where: { $0["id"] as? String == id })
+            else { return }
+            pattern["name"] = WallpaperLook(saved[index]).name
+            saved[index] = pattern
+        } else {
+            if pattern["name"] == nil { pattern["name"] = "\(look.palette) \(look.shape)" }
+            saved.insert(pattern, at: 0)
+        }
+        Config.save(library: saved)
+        model.message = Config.lastError ?? (id == nil ? "Pattern saved." : "Pattern replaced.")
     }
 
     func deleteSaved(_ id: String) {
         guard !Config.managedIDs.contains(id) else { return }
-        storeLooks(savedLooks().filter { $0["id"] as? String != id })
-        Config.save()
+        Config.save(library: savedLooks().filter { $0["id"] as? String != id })
         model?.message = Config.lastError
     }
 
@@ -77,8 +86,7 @@ extension AppDelegate {
               let index = saved.firstIndex(where: { $0["id"] as? String == id })
         else { return }
         saved[index]["name"] = name
-        storeLooks(saved)
-        Config.save()
+        Config.save(library: saved)
         model?.message = Config.lastError
     }
 
@@ -93,7 +101,7 @@ extension AppDelegate {
               let value = try? KYAML.parse(s.trimmingCharacters(in: .whitespacesAndNewlines)),
               let pattern = Config.resolve(value, savedLooks())
         else {
-            model?.message = "Copy a Pixeldish pattern or saved look ID first."
+            model?.message = "Copy a Pixeldish pattern or a library pattern ID first."
             return
         }
         model?.replaceDraft(WallpaperLook(pattern), action: "Paste Pattern")

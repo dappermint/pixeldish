@@ -41,29 +41,21 @@ struct WallpaperLook: Identifiable, Equatable {
         }
     }
 
-    static let presets: [WallpaperLook] = {
-        let wake: [String: Any] = ["shape": "Wake", "seed": 2.1, "pixelSize": 1, "grain": 0, "vignette": 0.15]
-        return [
-            [
-                "name": "Light Echo", "shape": "Echo", "palette": "Void", "dither": "Bayer 8",
-                "seed": 128.641, "pixelSize": 1, "grain": 0, "vignette": 0, "warp": 0.5
-            ],
-            wake.merging(["name": "Dracula Wake", "palette": "Dracula", "dither": "Bayer 4"]) { _, new in new },
-            wake.merging(["name": "Ember Wake", "palette": "Ember", "dither": "Bayer 8"]) { _, new in new },
-            [
-                "name": "Iris Cells",
-                "shape": "Voronoi",
-                "palette": "Iris",
-                "dither": "Bayer 16",
-                "seed": 397.996,
-                "warp": 0.2039,
-                "zoom": 0.7
-            ],
-            ["name": "Van Helsing Pipes", "shape": "Pipes", "palette": "Van Helsing", "seed": 17.2, "pixelSize": 1],
-            ["name": "Dust Lanes", "shape": "Protodisk", "palette": "Ember", "seed": 2.1, "pixelSize": 1],
-            ["name": "Magnetar Flare", "shape": "Magnetar", "palette": "Mocha", "seed": 2.1, "pixelSize": 1]
-        ].map(WallpaperLook.init)
-    }()
+    static let starters = [
+        WallpaperLook([
+            "name": "Light Echo", "shape": "Echo", "palette": "Void", "dither": "Bayer 8",
+            "seed": 128.641, "pixelSize": 1, "grain": 0, "vignette": 0, "warp": 0.5
+        ]),
+        WallpaperLook([
+            "name": "Ember Wake", "shape": "Wake", "palette": "Ember", "dither": "Bayer 8",
+            "seed": 2.1, "pixelSize": 1, "grain": 0, "vignette": 0.15
+        ])
+    ]
+
+    static func addingStarters(to saved: [[String: Any]]) -> [[String: Any]] {
+        let ids = Set(saved.compactMap { $0["id"] as? String })
+        return saved + starters.filter { !ids.contains($0.id) }.map { withID($0.pattern) }
+    }
 
     func thumbnailUniforms() -> Uniforms { uniforms(w: 384, h: 216, time: 24 * speed) }
 
@@ -125,44 +117,49 @@ actor GalleryThumbnails {
 }
 
 struct GalleryView: View {
-    @AppStorage("saved") private var savedData = Data()
-    @ViewState private var saved: [WallpaperLook] = []
     @ViewState private var renaming: WallpaperLook?
     @ViewState private var varying: WallpaperLook?
     @ViewState private var deleting: WallpaperLook?
+    @ViewState private var replacing: WallpaperLook?
     @ViewState private var thumbnails = GalleryThumbnails()
+    let library: [WallpaperLook]
     let activeID: String?
+    let canReplace: Bool
     let onApply: ([String: Any]) -> Void
     let onRename: (String, String) -> Void
     let onDelete: (String) -> Void
+    let onReplace: (String) -> Void
 
     var body: some View {
-        // A saved preset still has the same pattern ID. Give it one selectable row.
-        let presets = WallpaperLook.presets.filter { preset in !saved.contains { $0.id == preset.id } }
         let selection = Binding<String?>(get: { activeID }, set: { id in
-            if let id, let look = (saved + presets).first(where: { $0.id == id }) { onApply(look.pattern) }
+            if let id, let look = library.first(where: { $0.id == id }) { onApply(look.pattern) }
         })
         List(selection: selection) {
-            Section("Presets") {
-                ForEach(presets) { look in row(look, saved: false) }
-            }
-            Section("Saved") {
-                if saved.isEmpty {
-                    Text("Use Save Look to add a favourite.").font(.callout).foregroundStyle(.secondary)
+            Section("Library") {
+                if library.isEmpty {
+                    Text("Choose Save Pattern to keep a preview here.").font(.callout).foregroundStyle(.secondary)
                 }
-                ForEach(saved) { look in row(look, saved: true) }
+                ForEach(library) { look in row(look) }
             }
         }
         .listStyle(.sidebar)
-        .accessibilityLabel("Library")
-        .onChange(of: savedData, initial: true) { _, data in saved = savedLooks(data).map(WallpaperLook.init) }
+        .accessibilityLabel("Pattern library")
         .sheet(item: $renaming) { look in
             RenameLookView(name: look.name) { onRename(look.id, $0) }
         }
         .sheet(item: $varying) { look in
             VariationsView(activeID: activeID, base: look, thumbnails: thumbnails, onApply: onApply)
         }
-        .alert("Delete saved look?", isPresented: Binding(
+        .alert("Replace pattern?", isPresented: Binding(
+            get: { replacing != nil },
+            set: { if !$0 { replacing = nil } }
+        ), presenting: replacing) { look in
+            Button("Replace", role: .destructive) { onReplace(look.id) }
+            Button("Cancel", role: .cancel) {}
+        } message: { look in
+            Text("Replace “\(look.name)” with the current preview? Its name and your wallpaper will stay the same.")
+        }
+        .alert("Delete pattern?", isPresented: Binding(
             get: { deleting != nil },
             set: { if !$0 { deleting = nil } }
         ), presenting: deleting) { look in
@@ -173,8 +170,8 @@ struct GalleryView: View {
         }
     }
 
-    private func row(_ look: WallpaperLook, saved: Bool) -> some View {
-        let managed = saved && Config.managedIDs.contains(look.id)
+    private func row(_ look: WallpaperLook) -> some View {
+        let managed = Config.managedIDs.contains(look.id)
         return HStack(spacing: 8) {
             GalleryImage(look: look, thumbnails: thumbnails).frame(width: 64)
             VStack(alignment: .leading, spacing: 2) {
@@ -186,8 +183,10 @@ struct GalleryView: View {
             Spacer(minLength: 0)
             Menu {
                 Button("Variations…") { varying = look }
-                if saved, !managed {
+                if !managed {
                     Divider()
+                    Button("Replace with Preview…") { replacing = look }
+                        .disabled(!canReplace)
                     Button("Rename…") { renaming = look }
                     Button("Delete…", role: .destructive) { deleting = look }
                 }
@@ -264,7 +263,7 @@ private struct RenameLookView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Rename look").font(.headline)
+            Text("Rename pattern").font(.headline)
             TextField("Name", text: $name).focused($editingName)
             HStack {
                 Spacer()

@@ -165,15 +165,19 @@ enum Config {
         for (key, value) in view.settings where Pref.d.bool(forKey: key) != value {
             Pref.d.set(value, forKey: key)
         }
-        storeLooks(view.saved)
+        // Keep hand-edited files untouched until a save makes the library authoritative.
+        storeLooks(Pref.d.bool(forKey: "seededLibrary") ? view.saved : WallpaperLook.addingStarters(to: view.saved))
         if let pattern = files.pattern { applyPattern(pattern) }
         Pref.d.set(files.pattern?["id"], forKey: "patternID")
         return true
     }
 
-    static func save() {
+    static func save(library: [[String: Any]]? = nil) {
         let settings = Dictionary(uniqueKeysWithValues: settingKeys.map { ($0, Pref.d.bool(forKey: $0)) })
-        files.save(settings: settings, saved: savedLooks())
+        files.save(settings: settings, saved: library ?? savedLooks())
+        guard files.lastError == nil else { return }
+        if let library { storeLooks(library) }
+        Pref.d.set(true, forKey: "seededLibrary")
     }
 
     @discardableResult static func poll() -> Bool { files.changed && load() }

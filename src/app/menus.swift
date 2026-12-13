@@ -64,7 +64,7 @@ extension AppDelegate: NSMenuDelegate, NSMenuItemValidation {
         let file = bar.section("File")
         file.command("New Pattern…", #selector(choosePattern), "n", self)
         file.command("Open Photo…", #selector(pickPhoto), "o", self)
-        file.command("Save Look", #selector(saveLook), "s", self)
+        file.command("Save Pattern", #selector(savePattern), "s", self)
         file.command("Export PNG…", #selector(exportPNG), "e", self)
         file.addItem(.separator())
         file.command("Set Wallpaper", #selector(setWallpaper), "\r", self)
@@ -94,7 +94,7 @@ extension AppDelegate: NSMenuDelegate, NSMenuItemValidation {
              #selector(shuffleWallpaper(_:)), #selector(previousWallpaper(_:)): return true
         default:
             guard let editor, editor.isKeyWindow, let model else { return false }
-            if menuItem.action == #selector(saveLook) || menuItem.action == #selector(copyPattern) {
+            if menuItem.action == #selector(savePattern) || menuItem.action == #selector(copyPattern) {
                 return model.draft.photo == nil
             }
             return !model.selectedID.isEmpty

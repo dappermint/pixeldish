@@ -6,13 +6,14 @@ struct EditorView: View {
     @ObservedObject var model: EditorModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("saved") private var savedData = Data()
-    @ViewState private var savedIDs: Set<String> = []
+    @ViewState private var library: [WallpaperLook] = []
 
     private var photo: Bool { model.draft.photo != nil }
     private var display: DisplayChoice? { model.displays.first { $0.id == model.selectedID } }
 
     var body: some View {
         let activeID = photo ? nil : model.draft.id
+        let canSave = !photo && !library.contains { $0.id == activeID }
         HSplitView {
             VStack(spacing: 0) {
                 Button {
@@ -26,10 +27,13 @@ struct EditorView: View {
                 .padding(12)
                 Divider()
                 GalleryView(
+                    library: library,
                     activeID: activeID,
+                    canReplace: canSave,
                     onApply: { model.replaceDraft(WallpaperLook(pattern: $0), action: "Select Look") },
                     onRename: { model.app?.renameSaved($0, to: $1) },
-                    onDelete: { model.app?.deleteSaved($0) }
+                    onDelete: { model.app?.deleteSaved($0) },
+                    onReplace: { model.app?.saveDraft(replacing: $0) }
                 )
             }
             .frame(minWidth: 220, idealWidth: 240, maxWidth: 270)
@@ -45,7 +49,7 @@ struct EditorView: View {
                 .formStyle(.grouped)
                 .id(photo ? "Photo" : model.draft.shape)
                 Divider()
-                actions(activeID)
+                actions(canSave: canSave)
             }
             .frame(minWidth: 440, maxWidth: .infinity)
         }
@@ -54,7 +58,7 @@ struct EditorView: View {
             NewPatternView(onCreate: model.newPattern)
         }
         .onChange(of: savedData, initial: true) { _, data in
-            savedIDs = Set(savedLooks(data).compactMap { $0["id"] as? String })
+            library = savedLooks(data).map(WallpaperLook.init)
         }
         .onChange(of: reduceMotion, initial: true) { _, on in
             if on { model.playing = false }
@@ -179,12 +183,13 @@ struct EditorView: View {
         }
     }
 
-    private func actions(_ activeID: String?) -> some View {
+    private func actions(canSave: Bool) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             if let message = model.message { Text(message).font(.callout).textSelection(.enabled) }
             HStack {
-                Button("Save Look") { model.app?.saveLook() }
-                    .disabled(activeID.map(savedIDs.contains) ?? true)
+                Button("Save Pattern") { model.app?.savePattern() }
+                    .disabled(!canSave)
+                    .help("Save a new pattern. To update an existing one, choose Replace with Preview in its menu.")
                 Button("Export PNG…") { model.app?.exportStill(save: true) }
                 Spacer()
                 Button("Set Wallpaper") { model.app?.setWallpaper() }
