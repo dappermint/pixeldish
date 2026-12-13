@@ -41,7 +41,7 @@ final class EditorModel: ObservableObject {
         replaceDraft(look, action: "Mirror Main Display", mirror: true)
     }
 
-    func replaceDraft(_ look: WallpaperLook, action: String = "Change Look", mirror: Bool = false) {
+    func replaceDraft(_ look: WallpaperLook, action: String = "Change Pattern", mirror: Bool = false) {
         guard look != draft || mirror != mirrorOnApply else { return }
         if dragStart == nil { registerUndo(draft, mirror: mirrorOnApply, action: action) }
         mirrorOnApply = mirror

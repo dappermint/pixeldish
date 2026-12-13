@@ -137,7 +137,9 @@ struct GalleryView: View {
         List(selection: selection) {
             Section("Library") {
                 if library.isEmpty {
-                    Text("Choose Save Pattern to keep a preview here.").font(.callout).foregroundStyle(.secondary)
+                    Text("Save a pattern to add it here.")
+                        .font(.callout).foregroundStyle(.secondary)
+                        .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
                 }
                 ForEach(library) { look in row(look) }
             }

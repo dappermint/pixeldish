@@ -30,7 +30,7 @@ struct EditorView: View {
                     library: library,
                     activeID: activeID,
                     canReplace: canSave,
-                    onApply: { model.replaceDraft(WallpaperLook(pattern: $0), action: "Select Look") },
+                    onApply: { model.replaceDraft(WallpaperLook(pattern: $0), action: "Select Pattern") },
                     onRename: { model.app?.renameSaved($0, to: $1) },
                     onDelete: { model.app?.deleteSaved($0) },
                     onReplace: { model.app?.saveDraft(replacing: $0) }
@@ -94,7 +94,7 @@ struct EditorView: View {
                 Spacer()
                 Button("Revert") { model.app?.revertDraft() }.disabled(!model.isDirty)
                 Button("Shuffle", systemImage: "shuffle") { model.app?.shuffleDraft() }
-                    .help("Preview another look")
+                    .help("Preview another pattern")
             }
         }
         .padding(.horizontal, 20)

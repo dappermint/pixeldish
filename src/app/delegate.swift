@@ -139,7 +139,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         model.load(look, displayID: id, keepingPreview: keepingPreview)
         model.mirrored = assignments.followsMain(id, main: mainID)
         if let photo = model.draft.photo, !FileManager.default.isReadableFile(atPath: photo.path) {
-            model.message = "The local photo is missing. Choose it again or select a different look."
+            model.message = "The local photo is missing. Choose it again or select a different pattern."
         }
     }
 

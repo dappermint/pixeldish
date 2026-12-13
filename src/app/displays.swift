@@ -73,7 +73,7 @@ private struct DisplayList: View {
             Divider()
             Text(model.displays.count == 1
                 ? "Connect another display to give it a different wallpaper. New displays mirror the main display."
-                : "Choose a display, then set a wallpaper to give it its own look.")
+                : "Choose a display, then set a wallpaper to give it its own pattern.")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
         .padding(16)
