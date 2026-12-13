@@ -12,10 +12,13 @@ if let i = args.firstIndex(of: "--capture") {
     let path = args.count > i + 1 ? args[i + 1] : "/tmp/pixeldish.png"
     let w = args.count > i + 3 ? Int(args[i + 2]) ?? 3_600 : 3_600
     let h = args.count > i + 3 ? Int(args[i + 3]) ?? 2_338 : 2_338
-    let ok =
-        DishRenderer(shader: kShaderPath)?.render(makeUniforms(w: w, h: h, time: 12.5), w: w, h: h)
-            .flatMap { cgImage($0, w: w, h: h) }
-            .map { writePNG($0, to: URL(fileURLWithPath: path)) } ?? false
+    let id = NSScreen.screens.first?.displayID ?? ""
+    var assignments = DisplayAssignments()
+    assignments.fallback = WallpaperLook(currentPattern())
+    let current = assignments.look(for: id, main: id)
+    let ok = current.map {
+        writeStill($0.uniforms(w: w, h: h, time: 12.5), photo: $0.photo, to: URL(fileURLWithPath: path))
+    } ?? false
     print(ok ? "captured \(path) \(w)x\(h)" : "capture failed")
     exit(ok ? 0 : 1)
 }

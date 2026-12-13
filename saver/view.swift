@@ -36,7 +36,7 @@ final class PixeldishSaverView: ScreenSaverView {
             maxFPS: window?.screen?.maximumFramesPerSecond ?? 120
         )
         animationTimeInterval = 1.0 / Double(fps)
-        renderer.start = Date()
+        renderer.resetClock()
         super.startAnimation()
     }
 

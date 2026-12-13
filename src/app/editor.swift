@@ -1,224 +1,278 @@
-import ServiceManagement
 import SwiftUI
 
-// every row's control column, so sliders and segmented pickers share both edges
-private let kControlWidth: CGFloat = 230
+private typealias ViewState<Value> = State<Value>
 
 struct EditorView: View {
-    @AppStorage("shape") var shape = 0
-    @AppStorage("dither") var dither = 3
-    @AppStorage("palette") var palette = 1
-    @AppStorage("pixelSize") var pixelSize = 3.0
-    @AppStorage("colors") var colors = 5
-    @AppStorage("warp") var warp = 0.5
-    @AppStorage("contrast") var contrast = 1.0
-    @AppStorage("grain") var grain = 0.05
-    @AppStorage("vignette") var vignette = 0.35
-    @AppStorage("speed") var speed = 0.35
-    @AppStorage("zoom") var zoom = 1.0
-    @AppStorage("spread") var spread = 0.0
-    @AppStorage("animate") var animate = true
-    @AppStorage("invert") var invert = false
-    @AppStorage("hyper") var hyper = false
-    @AppStorage("fps") var fps = 60.0
-    @AppStorage("autoShuffle") var autoShuffle = false
-    @AppStorage("shuffleSavedOnly") var shuffleSavedOnly = false
-    @AppStorage("isPhoto") var isPhoto = false
-    @AppStorage("launchAtLogin") var launchAtLogin = false
-    @AppStorage("seed") var seed = 0.0
-    @AppStorage("patternID") var patternID = ""
-    var onShuffle: () -> Void
-    var onReseed: () -> Void
-    var onSave: () -> Void
-    var onGallery: () -> Void
-    var onPrevious: () -> Void
-    var onCopy: () -> Void
-    var onPaste: () -> Void
-    var onPhoto: () -> Void
-    var onPalettePhoto: () -> Void
-    var onStill: () -> Void
-    var onExport: () -> Void
+    @ObservedObject var model: EditorModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage("saved") private var savedData = Data()
+    @ViewState private var savedIDs: Set<String> = []
+
+    private var photo: Bool { model.draft.photo != nil }
+    private var display: DisplayChoice? { model.displays.first { $0.id == model.selectedID } }
 
     var body: some View {
-        Form {
-            Section {
-                Button("Open gallery…", action: onGallery)
-                Picker("Shape", selection: $shape) {
-                    ForEach(0 ..< kShapeNames.count, id: \.self) { Text(kShapeNames[$0]).tag($0) }
+        let activeID = photo ? nil : model.draft.id
+        HSplitView {
+            GalleryView(
+                activeID: activeID,
+                onApply: { model.replaceDraft(WallpaperLook(pattern: $0), action: "Select Look") },
+                onRename: { model.app?.renameSaved($0, to: $1) },
+                onDelete: { model.app?.deleteSaved($0) }
+            )
+            .frame(minWidth: 220, idealWidth: 240, maxWidth: 270)
+            VStack(spacing: 0) {
+                preview
+                Divider()
+                Form {
+                    source
+                    colorControls
+                    tuning
+                    pattern
                 }
-                Picker("Dither", selection: $dither) {
-                    ForEach(0 ..< kDitherNames.count, id: \.self) { Text(kDitherNames[$0]).tag($0) }
-                }
-                Picker("Palette", selection: $palette) {
-                    ForEach(0 ..< kPalettes.count, id: \.self) { Text(kPalettes[$0].0).tag($0) }
-                }
-                LabeledContent("Custom") {
-                    HStack(spacing: 6) {
-                        ForEach(0 ..< 5, id: \.self) { i in
-                            ColorPicker("Custom colour \(i + 1)", selection: customColor(i), supportsOpacity: false)
-                                .labelsHidden()
-                        }
-                    }
-                }
-                Button("Palette from photo...", action: onPalettePhoto)
+                .formStyle(.grouped)
+                Divider()
+                actions(activeID)
             }
+            .frame(minWidth: 440, maxWidth: .infinity)
+        }
+        .frame(minWidth: 680, minHeight: 530)
+        .onChange(of: savedData, initial: true) { _, data in
+            savedIDs = Set(savedLooks(data).compactMap { $0["id"] as? String })
+        }
+        .onChange(of: reduceMotion, initial: true) { _, on in
+            if on { model.playing = false }
+        }
+    }
 
-            let params = shapeParams(shape)
-            if !params.isEmpty {
-                Section(shapeName(shape)) {
-                    parameterSliders(params.filter { !$0.advanced })
-                    let advanced = params.filter(\.advanced)
-                    if advanced.isEmpty {
-                        frameRateControl
+    private var preview: some View {
+        VStack(spacing: 10) {
+            HStack {
+                Picker("Display", selection: Binding(
+                    get: { model.selectedID },
+                    set: { model.app?.selectDisplay($0) }
+                )) {
+                    ForEach(model.displays) { Text($0.name).tag($0.id) }
+                }
+                Spacer()
+                if model.selectedID != model.displays.first?.id {
+                    if model.mirrorOnApply || (model.mirrored && !model.isDirty) {
+                        Label(
+                            model.mirrorOnApply ? "Will Mirror Main" : "Mirroring Main",
+                            systemImage: "rectangle.on.rectangle"
+                        )
+                        .foregroundStyle(.secondary)
+                        .help(model.mirrorOnApply ? "Choose Set Wallpaper to follow the main display." :
+                            "Edit this look and choose Set Wallpaper to give this display its own look.")
                     } else {
-                        DisclosureGroup("Advanced") {
-                            parameterSliders(advanced)
-                            frameRateControl
-                        }
+                        Button("Mirror Main Display") { model.app?.mirrorMain() }
+                            .help("Preview the main display’s wallpaper and keep them linked after applying.")
                     }
                 }
             }
-
-            Section("Tuning") {
-                segmented("Colours", $colors, 2 ... 5)
-                segmented("Pixel size", Binding(
-                    get: { Int(min(max(pixelSize, 1), 6)) },
-                    set: { pixelSize = Double($0) }
-                ), 1 ... 6)
-                slider("Warp", $warp, "warp")
-                slider("Contrast", $contrast, "contrast")
-                slider("Grain", $grain, "grain")
-                slider("Vignette", $vignette, "vignette")
-                slider("Zoom", $zoom, "zoom")
-                slider("Spread", $spread, "spread")
-                slider("Speed", $speed, "speed")
-            }
-
-            Section("Behaviour") {
-                Toggle("Animate", isOn: $animate)
-                Toggle("Invert", isOn: $invert)
-                Toggle("Hyper", isOn: $hyper)
-                    .help("demo mode: draw at the display's top refresh rate, 120 Hz on ProMotion")
-                Toggle("Shuffle every hour", isOn: $autoShuffle)
-                Picker("Shuffle source", selection: $shuffleSavedOnly) {
-                    Text("Generated patterns").tag(false)
-                    Text("Saved looks").tag(true)
+            Color(nsColor: .underPageBackgroundColor)
+                .aspectRatio(display?.aspect ?? 16 / 9, contentMode: .fit)
+                .overlay {
+                    LivePreview(look: model.draft, playing: model.playing) { [weak model] in model?.preview = $0 }
                 }
-                .help("Used by Shuffle and hourly shuffle. Save a look in the gallery to include it.")
-                Toggle("Launch at login", isOn: $launchAtLogin)
-                    .onChange(of: launchAtLogin) { _, on in
-                        try? (on ? SMAppService.mainApp.register() : SMAppService.mainApp.unregister())
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .containerRelativeFrame(.vertical) { height, _ in min(max(height * 0.27, 150), 220) }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Wallpaper preview")
+                .accessibilityValue(
+                    "\(photo ? "Photo" : model.draft.shape), \(model.draft.palette), \(model.draft.dither)"
+                )
+            HStack {
+                if !photo {
+                    Button(
+                        model.playing ? "Pause Preview" : "Play Preview",
+                        systemImage: model.playing ? "pause.fill" : "play.fill"
+                    ) { model.playing.toggle() }
+                        .labelStyle(.iconOnly)
+                        .help(model.playing ? "Pause Preview" : "Play Preview")
+                }
+                Text(photo ? "Photo" : model.draft.shape).font(.headline)
+                if model.isDirty { Text("Edited").foregroundStyle(.secondary) }
+                Spacer()
+                Button("Revert") { model.app?.revertDraft() }.disabled(!model.isDirty)
+                Button("Shuffle", systemImage: "shuffle") { model.app?.shuffleDraft() }
+                    .help("Preview another look")
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
+    }
+
+    @ViewBuilder private var source: some View {
+        Section {
+            HStack {
+                if photo {
+                    Button("Back to Generators") { model.replaceDraft(WallpaperLook(pattern: model.draft.pattern)) }
+                } else {
+                    picker("Shape", "shape", kShapeNames)
+                }
+                Spacer()
+                Button(photo ? "Replace Photo…" : "Use Photo…", systemImage: "photo") { model.app?.pickPhoto() }
+            }
+            if photo {
+                Text("Set Wallpaper keeps a local copy of this photo. You can export it as a PNG.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+        }
+        let params = kShapeParams[model.draft.shape] ?? []
+        if !photo, !params.isEmpty {
+            Section(model.draft.shape) {
+                parameterSliders(params.filter { !$0.advanced })
+                let advanced = params.filter(\.advanced)
+                if !advanced.isEmpty {
+                    DisclosureGroup("Advanced") { parameterSliders(advanced) }
+                }
+            }
+        }
+    }
+
+    private var colorControls: some View {
+        Section("Colour") {
+            picker("Dither", "dither", kDitherNames)
+            picker("Palette", "palette", model.palettes)
+            LabeledContent("Custom") {
+                HStack(spacing: 6) {
+                    ForEach(0 ..< 5, id: \.self) { i in
+                        ColorPicker("Custom colour \(i + 1)", selection: customColor(i), supportsOpacity: false)
+                            .labelsHidden()
                     }
-            }
-
-            Section {
-                HStack {
-                    Button("Shuffle", action: onShuffle)
-                    Button("Reseed", action: onReseed)
-                    Button("Previous", action: onPrevious)
-                    Button("Save look", action: onSave)
+                    Button("Palette from Photo…", systemImage: "photo.on.rectangle") { model.app?.pickPalettePhoto() }
+                        .labelStyle(.iconOnly)
+                        .help("Palette from Photo…")
                 }
-                LabeledContent("Seed", value: String(format: "%.3f", seed))
+            }
+            segmented("Colours", "colors", 2 ... 5)
+            Toggle("Invert", isOn: binding("invert", false, "Invert"))
+        }
+    }
+
+    private var tuning: some View {
+        Section("Tuning") {
+            segmented("Pixel Size", "pixelSize", 1 ... 6)
+            if !photo { slider("Warp", "warp") }
+            slider("Contrast", "contrast")
+            slider("Grain", "grain")
+            slider("Vignette", "vignette")
+            if !photo { slider("Zoom", "zoom") }
+            slider("Spread", "spread")
+            if !photo { slider("Speed", "speed") }
+        }
+    }
+
+    private var pattern: some View {
+        Section("Pattern") {
+            LabeledContent("Seed") {
+                Text(String(format: "%.3f", model.draft.pattern["seed"] as? Double ?? 0))
                     .monospacedDigit().textSelection(.enabled)
+                Button("Reseed") { model.set("seed", timeSeed(), label: "Seed") }
+            }
+            if !photo {
                 LabeledContent("Pattern ID") {
-                    Text(patternID).font(.caption.monospaced()).textSelection(.enabled)
-                }
-                HStack {
-                    Button("Copy pattern", action: onCopy)
-                    Button("Paste pattern", action: onPaste)
-                }
-                HStack {
-                    Button("Use a photo", action: onPhoto)
-                    Button("Still frame", action: onStill)
-                    Button("Export PNG", action: onExport)
-                }
-                if isPhoto {
-                    Button("Back to generators") { isPhoto = false }
+                    Text(model.draft.id).font(.caption.monospaced()).textSelection(.enabled)
                 }
             }
-        }
-        .formStyle(.grouped)
-        .frame(width: 440, height: 760)
-    }
-
-    private func parameterSliders(_ params: [ShapeParam]) -> some View {
-        ForEach(params, id: \.key) { p in
-            ParamSlider(param: p, key: paramKey(shape, p)).id(paramKey(shape, p))
+            HStack {
+                Button("Copy Pattern") { model.app?.copyPattern() }.disabled(photo)
+                Button("Paste Pattern") { model.app?.pastePattern() }
+                Spacer()
+                Button("View Still Frame") { model.app?.exportStill(save: false) }
+            }
         }
     }
 
-    @ViewBuilder private var frameRateControl: some View {
-        if kFrameRateShapes.contains(shape) {
-            slider("Frame rate", $fps, "fps", format: "%.0f")
-                .help("drops with how much of the display windows cover; hyper ignores it")
+    private func actions(_ activeID: String?) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let message = model.message { Text(message).font(.callout).textSelection(.enabled) }
+            HStack {
+                Button("Save Look") { model.app?.saveLook() }
+                    .disabled(activeID.map(savedIDs.contains) ?? true)
+                Button("Export PNG…") { model.app?.exportStill(save: true) }
+                Spacer()
+                Button("Set Wallpaper") { model.app?.setWallpaper() }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(display == nil)
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
+    }
+}
+
+private extension EditorView {
+    func binding<T>(_ key: String, _ fallback: T, _ label: String) -> Binding<T> {
+        Binding(
+            get: { model.draft.pattern[key] as? T ?? fallback },
+            set: { model.set(key, $0, label: label) }
+        )
+    }
+
+    func picker(_ label: String, _ key: String, _ options: [String]) -> some View {
+        Picker(label, selection: binding(key, options[0], label)) {
+            ForEach(options, id: \.self) { Text($0) }
         }
     }
 
-    // ponytail: wells read UserDefaults directly, so a palette-from-photo made while
-    // Custom is already selected shows after the editor reopens; observe it if that bites
     func customColor(_ i: Int) -> Binding<Color> {
-        let seed = { PhotoPalette.stored() ?? kPalettes[min(max(palette, 0), kPalettes.count - 1)].1 }
-        return Binding(
-            get: { let c = seed()[i]
+        Binding(
+            get: {
+                let c = model.colors[i]
                 return Color(.sRGB, red: Double(c.x), green: Double(c.y), blue: Double(c.z))
             },
             set: { color in
                 guard let c = NSColor(color).usingColorSpace(.sRGB) else { return }
-                var pal = seed()
-                pal[i] = SIMD3(Float(c.redComponent), Float(c.greenComponent), Float(c.blueComponent))
-                PhotoPalette.save(pal)
-                palette = kPalettes.count - 1
+                var colors = model.colors
+                colors[i] = SIMD3(Float(c.redComponent), Float(c.greenComponent), Float(c.blueComponent))
+                model.set("custom", colors.map(hexString), label: "Palette")
             }
         )
     }
 
-    // reads through the clamp so a value stored by an older, wider range shows what renders
-    func segmented(_ label: String, _ v: Binding<Int>, _ r: ClosedRange<Int>) -> some View {
+    func segmented(_ label: String, _ key: String, _ range: ClosedRange<Int>) -> some View {
         LabeledContent(label) {
-            Picker(label, selection: v) {
-                ForEach(r, id: \.self) { Text("\($0)").tag($0) }
+            Picker(label, selection: Binding(
+                get: { (model.draft.pattern[key] as? NSNumber)?.intValue ?? range.lowerBound },
+                set: { model.set(key, $0, label: label) }
+            )) {
+                ForEach(range, id: \.self) { Text("\($0)") }
             }
-            .pickerStyle(.segmented).labelsHidden().fixedSize().frame(width: kControlWidth, alignment: .trailing)
+            .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 245)
         }
     }
 
-    func slider(_ label: String, _ raw: Binding<Double>, _ key: String, format: String = "%.2f") -> some View {
-        guard let r = kRanges[key] else { preconditionFailure("no slider range for \(key)") }
-        let v = Binding(
-            get: { min(max(raw.wrappedValue, r.lowerBound), r.upperBound) },
-            set: { raw.wrappedValue = $0 }
-        )
+    func parameterSliders(_ params: [ShapeParam]) -> some View {
+        ForEach(params, id: \.key) { p in
+            let values = binding("params", [String: Double](), p.label)
+            slider(p.label, Binding(
+                get: { values.wrappedValue[p.key] ?? p.def },
+                set: { values.wrappedValue[p.key] = $0 }
+            ), p.range)
+        }
+    }
+
+    func slider(_ label: String, _ key: String) -> some View {
+        guard let range = kRanges[key] else { preconditionFailure("No range for \(key)") }
+        return slider(label, binding(key, range.lowerBound, label), range)
+    }
+
+    func slider(_ label: String, _ value: Binding<Double>, _ range: ClosedRange<Double>) -> some View {
+        let format = range.upperBound - range.lowerBound >= 10 ? "%.0f" : "%.2f"
+        let formatted = String(format: format, value.wrappedValue)
         return LabeledContent(label) {
             HStack {
-                Slider(value: v, in: r).labelsHidden()
-                Text(String(format: format, v.wrappedValue)).monospacedDigit()
-                    .foregroundStyle(.secondary).frame(width: 34, alignment: .trailing)
+                Slider(value: value, in: range) { Text(label) } onEditingChanged: {
+                    model.editingSlider($0, label: label)
+                }
+                .labelsHidden()
+                .accessibilityValue(formatted)
+                Text(formatted).monospacedDigit().foregroundStyle(.secondary)
+                    .frame(width: 36, alignment: .trailing).accessibilityHidden(true)
             }
-            .frame(width: kControlWidth)
-        }
-    }
-}
-
-// one per shape knob; the key is only known at runtime, so it owns its AppStorage
-struct ParamSlider: View {
-    let param: ShapeParam
-    @AppStorage var value: Double
-
-    init(param: ShapeParam, key: String) {
-        self.param = param
-        _value = AppStorage(wrappedValue: param.def, key)
-    }
-
-    var body: some View {
-        let r = param.range
-        let v = Binding(get: { min(max(value, r.lowerBound), r.upperBound) }, set: { value = $0 })
-        LabeledContent(param.label) {
-            HStack {
-                Slider(value: v, in: r).labelsHidden()
-                Text(String(format: r.upperBound - r.lowerBound >= 10 ? "%.0f" : "%.2f", v.wrappedValue))
-                    .monospacedDigit().foregroundStyle(.secondary).frame(width: 34, alignment: .trailing)
-            }
-            .frame(width: kControlWidth)
+            .frame(maxWidth: 245)
         }
     }
 }

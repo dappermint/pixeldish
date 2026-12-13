@@ -17,6 +17,7 @@ func runSelftest() -> Bool {
     check("renderer builds (device, shader, pipeline)", r != nil)
     check("atlas builds", r?.atlas != nil)
     if Bundle.main.bundlePath.hasSuffix(".app") {
+        check("dish icons packaged", dishIconChecks())
         check("screen saver bundled", Bundle.main.url(forResource: "Pixeldish", withExtension: "saver") != nil)
     }
     // render every shape x dither offscreen and prove the pixels actually vary;
@@ -41,21 +42,16 @@ func runSelftest() -> Bool {
         check("kerr retraces when a knob moves", warm != nil && warm == cold)
     }
 
-    check("shape names", kShapeNames.count == 34)
+    check("shape names", kShapeNames.count == 35)
     if let r {
-        for (name, ok) in kerrChecks(r.device) + pipesChecks(r) + particleChecks(r) + wakeChecks(r) {
+        for (name, ok) in kerrChecks(r.device) + pipesChecks(r) + particleChecks(r) + wakeChecks(r) + echoChecks(r) {
             check(name, ok)
         }
     }
-    for (name, ok) in configChecks() + galleryChecks() {
+    for (name, ok) in configChecks() + galleryChecks() + storageChecks() + draftChecks() + assignmentChecks() {
         check(name, ok)
     }
     check("dither names", kDitherNames.count == 13)
-    check(
-        "steak icon is a rectangle of known inks",
-        Set(kSteak.map(\.count)).count == 1
-            && kSteak.joined().allSatisfy { $0 == "." || kSteakInk[$0] != nil }
-    )
     check("palettes >= 20", kPalettes.count >= 20)
     let d0 = Pref.d.object(forKey: "contrast")
     Pref.d.set(2.5, forKey: "contrast")
@@ -264,7 +260,7 @@ func configChecks() -> [(String, Bool)] {
     ))
     out.append(("pattern clamps out of range", legacy["warp"] as? Double == 1))
 
-    let gallery = GalleryLook([
+    let gallery = WallpaperLook([
         "shape": 16,
         "palette": "Custom",
         "colors": 3,

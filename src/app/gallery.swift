@@ -4,21 +4,29 @@ import SwiftUI
 // a compiler plugin sandbox that cannot nest inside a Nix build.
 private typealias ViewState<Value> = State<Value>
 
-struct GalleryLook: Identifiable {
+struct WallpaperLook: Identifiable, Equatable {
     let pattern: [String: Any]
     let id: String
+    var photo: URL?
 
-    init(_ raw: [String: Any]) {
-        pattern = normalizePattern(raw)
-        id = patternID(pattern)
+    init(pattern: [String: Any], photo: URL? = nil) {
+        self.pattern = normalizePattern(pattern)
+        id = patternID(self.pattern)
+        self.photo = photo
     }
+
+    init(_ raw: [String: Any]) { self.init(pattern: raw) }
+
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id && lhs.photo == rhs.photo }
+
+    var speed: Float { (pattern["speed"] as? NSNumber)?.floatValue ?? 0 }
 
     var name: String { pattern["name"] as? String ?? shape }
     var shape: String { pattern["shape"] as? String ?? "Drift" }
     var palette: String { pattern["palette"] as? String ?? "Dusk" }
     var dither: String { pattern["dither"] as? String ?? "Bayer 8" }
 
-    func variations(_ axis: VariationAxis) -> [GalleryLook] {
+    func variations(_ axis: VariationAxis) -> [WallpaperLook] {
         let original = axis == .palette ? palette : dither
         let alternatives = axis == .palette ? ["Dracula", "Ember", "Nord", "Moss"] : [
             "Bayer 4",
@@ -29,13 +37,17 @@ struct GalleryLook: Identifiable {
         return [self] + alternatives.filter { $0 != original }.prefix(3).map { value in
             var variant = pattern
             variant[axis.rawValue] = value
-            return GalleryLook(variant)
+            return WallpaperLook(variant)
         }
     }
 
-    static let presets: [GalleryLook] = {
+    static let presets: [WallpaperLook] = {
         let wake: [String: Any] = ["shape": "Wake", "seed": 2.1, "pixelSize": 1, "grain": 0, "vignette": 0.15]
         return [
+            [
+                "name": "Light Echo", "shape": "Echo", "palette": "Void", "dither": "Bayer 8",
+                "seed": 128.641, "pixelSize": 1, "grain": 0, "vignette": 0, "warp": 0.5
+            ],
             wake.merging(["name": "Dracula Wake", "palette": "Dracula", "dither": "Bayer 4"]) { _, new in new },
             wake.merging(["name": "Ember Wake", "palette": "Ember", "dither": "Bayer 8"]) { _, new in new },
             [
@@ -50,10 +62,12 @@ struct GalleryLook: Identifiable {
             ["name": "Van Helsing Pipes", "shape": "Pipes", "palette": "Van Helsing", "seed": 17.2, "pixelSize": 1],
             ["name": "Dust Lanes", "shape": "Protodisk", "palette": "Ember", "seed": 2.1, "pixelSize": 1],
             ["name": "Magnetar Flare", "shape": "Magnetar", "palette": "Mocha", "seed": 2.1, "pixelSize": 1]
-        ].map(GalleryLook.init)
+        ].map(WallpaperLook.init)
     }()
 
-    func thumbnailUniforms() -> Uniforms {
+    func thumbnailUniforms() -> Uniforms { uniforms(w: 384, h: 216, time: 24 * speed) }
+
+    func uniforms(w: Int, h: Int, time: Float) -> Uniforms {
         func number(_ key: String) -> Float { (pattern[key] as? NSNumber)?.floatValue ?? 0 }
         let shapeIndex = kShapeNames.firstIndex(of: shape) ?? 0
         let colors = pattern["colors"] as? Int ?? 5
@@ -68,10 +82,10 @@ struct GalleryLook: Identifiable {
         u.misc = SIMD4(
             number("seed"),
             pattern["invert"] as? Bool == true ? 1 : 0,
-            24 * number("speed"),
+            time,
             number("spread")
         )
-        u.view = SIMD4(384, 216, number("zoom"), 0)
+        u.view = SIMD4(Float(w), Float(h), number("zoom"), photo == nil ? 0 : 1)
         let params = pattern["params"] as? [String: Double] ?? [:]
         u.setParams(shapeIndex) { params[$0.key] ?? $0.def }
         if let hex = pattern["custom"] as? [String] {
@@ -83,9 +97,9 @@ struct GalleryLook: Identifiable {
     }
 }
 
-// Each thumbnail starts from its own simulation state. Browsing never advances the live renderer.
+// Thumbnails share one offscreen renderer and never advance the editor or desktop.
 actor GalleryThumbnails {
-    static let shared = GalleryThumbnails()
+    private var lastTime: Float?
     private lazy var renderer = DishRenderer(shader: kShaderPath)
     private let cache = NSCache<NSString, CGImage>()
 
@@ -96,8 +110,12 @@ actor GalleryThumbnails {
     func image(id: String, uniforms: Uniforms) -> CGImage? {
         if let cached = cache.object(forKey: id as NSString) { return cached }
         guard !Task.isCancelled, let renderer else { return nil }
-        renderer.particles.clear()
-        renderer.wake.clear()
+        // Reuse the same simulated frame across palette and dither variations.
+        if lastTime != uniforms.misc.z {
+            renderer.particles.clear()
+            renderer.wake.clear()
+        }
+        lastTime = uniforms.misc.z
         let w = Int(uniforms.view.x), h = Int(uniforms.view.y)
         guard let pixels = renderer.render(uniforms, w: w, h: h), let image = cgImage(pixels, w: w, h: h)
         else { return nil }
@@ -108,74 +126,79 @@ actor GalleryThumbnails {
 
 struct GalleryView: View {
     @AppStorage("saved") private var savedData = Data()
-    @AppStorage("patternID") private var activeID = ""
-    @AppStorage("isPhoto") private var isPhoto = false
-    @ViewState private var renaming: GalleryLook?
-    @ViewState private var varying: GalleryLook?
+    @ViewState private var saved: [WallpaperLook] = []
+    @ViewState private var renaming: WallpaperLook?
+    @ViewState private var varying: WallpaperLook?
+    @ViewState private var deleting: WallpaperLook?
+    @ViewState private var thumbnails = GalleryThumbnails()
+    let activeID: String?
     let onApply: ([String: Any]) -> Void
-    let onSave: () -> Void
     let onRename: (String, String) -> Void
     let onDelete: (String) -> Void
 
     var body: some View {
-        let saved = savedLooks(savedData).map(GalleryLook.init)
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                Text("Presets").font(.title2.bold())
-                grid(GalleryLook.presets, saved: false)
-                Divider().padding(.vertical, 4)
-                HStack {
-                    Text("Saved").font(.title2.bold())
-                    Spacer()
-                    Button("Save current look", action: onSave)
-                        .disabled(isPhoto || saved.contains { $0.id == activeID })
-                }
-                if saved.isEmpty {
-                    Text("No saved looks yet").foregroundStyle(.secondary)
-                } else {
-                    grid(saved, saved: true)
-                }
+        // A saved preset still has the same pattern ID. Give it one selectable row.
+        let presets = WallpaperLook.presets.filter { preset in !saved.contains { $0.id == preset.id } }
+        let selection = Binding<String?>(get: { activeID }, set: { id in
+            if let id, let look = (saved + presets).first(where: { $0.id == id }) { onApply(look.pattern) }
+        })
+        List(selection: selection) {
+            Section("Presets") {
+                ForEach(presets) { look in row(look, saved: false) }
             }
-            .padding(20)
+            Section("Saved") {
+                if saved.isEmpty {
+                    Text("Use Save Look to add a favourite.").font(.callout).foregroundStyle(.secondary)
+                }
+                ForEach(saved) { look in row(look, saved: true) }
+            }
         }
-        .frame(minWidth: 440, minHeight: 400)
+        .listStyle(.sidebar)
+        .accessibilityLabel("Library")
+        .onChange(of: savedData, initial: true) { _, data in saved = savedLooks(data).map(WallpaperLook.init) }
         .sheet(item: $renaming) { look in
             RenameLookView(name: look.name) { onRename(look.id, $0) }
         }
         .sheet(item: $varying) { look in
-            VariationsView(base: look, onApply: onApply)
+            VariationsView(activeID: activeID, base: look, thumbnails: thumbnails, onApply: onApply)
+        }
+        .alert("Delete saved look?", isPresented: Binding(
+            get: { deleting != nil },
+            set: { if !$0 { deleting = nil } }
+        ), presenting: deleting) { look in
+            Button("Delete", role: .destructive) { onDelete(look.id) }
+            Button("Cancel", role: .cancel) {}
+        } message: { look in
+            Text("“\(look.name)” will be removed from your library.")
         }
     }
 
-    private func grid(_ looks: [GalleryLook], saved: Bool) -> some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 176), spacing: 14)], spacing: 16) {
-            ForEach(looks) { look in
-                let current = !isPhoto && activeID == look.id
-                VStack(alignment: .leading, spacing: 5) {
-                    Button { onApply(look.pattern) } label: {
-                        GalleryTile(look: look, current: current)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Apply \(look.name)")
-                    .accessibilityAddTraits(current ? .isSelected : [])
-                    HStack {
-                        Text("\(look.shape) · \(look.palette) · \(look.dither)")
-                            .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                        Spacer()
-                        Menu {
-                            Button("Variations…") { varying = look }
-                            if saved, !Config.managedIDs.contains(look.id) {
-                                Divider()
-                                Button("Rename…") { renaming = look }
-                                Button("Delete", role: .destructive) { onDelete(look.id) }
-                            }
-                        } label: { Image(systemName: "ellipsis.circle") }
-                            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                            .accessibilityLabel("Options for \(look.name)")
-                    }
-                }
+    private func row(_ look: WallpaperLook, saved: Bool) -> some View {
+        let managed = saved && Config.managedIDs.contains(look.id)
+        return HStack(spacing: 8) {
+            GalleryImage(look: look, thumbnails: thumbnails).frame(width: 64)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(look.name).fontWeight(.medium)
+                Text(managed ? "Managed · \(look.palette)" : look.palette)
+                    .font(.caption).foregroundStyle(.secondary)
             }
+            .lineLimit(1)
+            Spacer(minLength: 0)
+            Menu {
+                Button("Variations…") { varying = look }
+                if saved, !managed {
+                    Divider()
+                    Button("Rename…") { renaming = look }
+                    Button("Delete…", role: .destructive) { deleting = look }
+                }
+            } label: { Image(systemName: "ellipsis.circle") }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                .accessibilityLabel("Options for \(look.name)")
         }
+        .padding(.vertical, 4)
+        .contentShape(Rectangle())
+        .help("Preview \(look.name) · \(look.shape) · \(look.palette) · \(look.dither)")
+        .tag(look.id)
     }
 }
 
@@ -186,9 +209,9 @@ enum VariationAxis: String {
 private struct VariationsView: View {
     @Environment(\.dismiss) private var dismiss
     @ViewState private var axis = VariationAxis.palette
-    @AppStorage("patternID") private var activeID = ""
-    @AppStorage("isPhoto") private var isPhoto = false
-    let base: GalleryLook
+    let activeID: String?
+    let base: WallpaperLook
+    let thumbnails: GalleryThumbnails
     let onApply: ([String: Any]) -> Void
 
     var body: some View {
@@ -207,10 +230,20 @@ private struct VariationsView: View {
                         onApply(look.pattern)
                         dismiss()
                     } label: {
-                        GalleryTile(look: look, current: !isPhoto && activeID == look.id, title: label)
+                        VStack(alignment: .leading, spacing: 7) {
+                            GalleryImage(look: look, thumbnails: thumbnails)
+                            HStack {
+                                Text(label).font(.headline)
+                                if activeID == look.id {
+                                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.tint)
+                                }
+                            }
+                        }
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Apply \(label) variation")
+                    .accessibilityLabel("Preview \(label) variation")
+                    .accessibilityAddTraits(activeID == look.id ? .isSelected : [])
                 }
             }
             HStack {
@@ -250,63 +283,31 @@ private struct RenameLookView: View {
     }
 }
 
-private struct GalleryTile: View {
-    let look: GalleryLook
-    let current: Bool
-    var title: String?
+private struct GalleryImage: View {
+    let look: WallpaperLook
+    let thumbnails: GalleryThumbnails
     @ViewState private var image: CGImage?
     @ViewState private var failed = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            Color(nsColor: .underPageBackgroundColor)
-                .aspectRatio(16.0 / 9.0, contentMode: .fit)
-                .overlay {
-                    if let image {
-                        Image(decorative: image, scale: 1).resizable()
-                    } else if failed {
-                        Text("Preview unavailable").font(.caption)
-                    } else {
-                        ProgressView().controlSize(.small)
-                    }
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 6))
-            HStack {
-                Text(title ?? look.name).font(.headline).lineLimit(1)
-                Spacer()
-                if current {
-                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.tint).accessibilityLabel("Current")
+        Color(nsColor: .underPageBackgroundColor)
+            .aspectRatio(16.0 / 9.0, contentMode: .fit)
+            .overlay {
+                if let image {
+                    Image(decorative: image, scale: 1).resizable()
+                } else if failed {
+                    Image(systemName: "photo.badge.exclamationmark")
+                } else {
+                    ProgressView().controlSize(.small)
                 }
             }
-        }
-        .contentShape(Rectangle())
-        .task(id: look.id) {
-            let preview = await GalleryThumbnails.shared.image(id: look.id, uniforms: look.thumbnailUniforms())
-            guard !Task.isCancelled else { return }
-            image = preview
-            failed = preview == nil
-        }
-    }
-}
-
-extension AppDelegate {
-    @objc func openGallery() {
-        if gallery == nil {
-            let view = GalleryView(
-                onApply: { [weak self] in self?.selectLook($0) },
-                onSave: { [weak self] in self?.saveLook() },
-                onRename: { [weak self] in self?.renameSaved($0, to: $1) },
-                onDelete: { [weak self] in self?.deleteSaved($0) }
-            )
-            let window = NSWindow(contentViewController: NSHostingController(rootView: view))
-            window.title = "Gallery"
-            window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
-            window.setContentSize(NSSize(width: 720, height: 620))
-            window.isReleasedWhenClosed = false
-            window.center()
-            gallery = window
-        }
-        gallery?.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
+            .accessibilityHidden(true)
+            .clipShape(RoundedRectangle(cornerRadius: 5))
+            .task(id: look.id) {
+                let preview = await thumbnails.image(id: look.id, uniforms: look.thumbnailUniforms())
+                guard !Task.isCancelled else { return }
+                image = preview
+                failed = preview == nil
+            }
     }
 }

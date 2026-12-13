@@ -11,7 +11,10 @@ func normalizePattern(_ d: [String: Any]) -> [String: Any] {
         if let n = v as? Int, names.indices.contains(n) { return n } // looks saved before 0.5 stored indices
         return fallback
     }
-    func num(_ v: Any?) -> Double? { (v as? NSNumber)?.doubleValue ?? (v as? String).flatMap(Double.init) }
+    func num(_ v: Any?) -> Double? {
+        let n = (v as? NSNumber)?.doubleValue ?? (v as? String).flatMap(Double.init)
+        return n?.isFinite == true ? n : nil
+    }
     func clamp(_ x: Double, _ r: ClosedRange<Double>) -> Double {
         (min(max(x, r.lowerBound), r.upperBound) * 10_000).rounded() / 10_000
     }
@@ -44,7 +47,9 @@ func normalizePattern(_ d: [String: Any]) -> [String: Any] {
 }
 
 func rgb(_ s: String) -> SIMD3<Float>? {
-    guard s.count == 7, s.hasPrefix("#"), let v = UInt32(s.dropFirst(), radix: 16) else { return nil }
+    guard s.count == 7, s.hasPrefix("#"), s.dropFirst().allSatisfy(\.isHexDigit),
+          let v = UInt32(s.dropFirst(), radix: 16)
+    else { return nil }
     return SIMD3(Float(v >> 16 & 255), Float(v >> 8 & 255), Float(v & 255)) / 255
 }
 
@@ -108,10 +113,7 @@ func applyPattern(_ raw: [String: Any]) {
     d.set(false, forKey: "isPhoto")
 }
 
-// ~/.config/pixeldish/config.kyaml belongs to the app, which rewrites it on every
-// change. /etc/pixeldish/config.kyaml belongs to nix-darwin and wins: its
-// settings and pattern apply at launch and whenever a rebuild changes it, its
-// saved patterns are listed but never written back
+// Render the merged view. Persist only changes that belong to the user.
 enum Config {
     static let settingKeys = ["animate", "hyper", "autoShuffle", "shuffleSavedOnly"]
     static var userURL: URL {
@@ -125,121 +127,239 @@ enum Config {
         fileURLWithPath: ProcessInfo.processInfo.environment["PIXELDISH_MANAGED_CONFIG"]
             ?? "/etc/pixeldish/config.kyaml"
     )
-    static var managedIDs: Set<String> = []
-    static var lastWritten = ""
-    // a hand-edited file that no longer parses is left alone until it does
-    static var userBroken = false
-    static var stamps = ["", ""]
+    private static var files = ConfigFiles(userURL: userURL, managedURL: managedURL)
+    static var managedIDs: Set<String> { files.managedIDs }
+    static var hasPattern: Bool { files.pattern != nil }
+    static var lastError: String? { files.lastError }
 
-    static func read(_ url: URL) -> [String: Any]? {
-        guard let text = try? String(contentsOf: url, encoding: .utf8) else { return nil }
-        do {
-            guard let m = try KYAML.parse(text) as? [String: Any] else { throw KYAML.Bad(description: "not a map") }
-            return m
-        } catch {
-            FileHandle.standardError.write(Data("pixeldish: \(url.path): \(error)\n".utf8))
-            return nil
-        }
-    }
-
-    // a pattern is either a map or the id of a saved one
     static func resolve(_ v: Any?, _ saved: [[String: Any]]) -> [String: Any]? {
-        if let m = v as? [String: Any] { return m }
+        if let m = v as? [String: Any] {
+            return !m.isEmpty && patternProblems(m).isEmpty ? m : nil
+        }
         guard let s = (v as? String)?.lowercased() else { return nil }
         return saved.first { $0["id"] as? String == s }
     }
 
-    static func load() {
-        let managed = read(managedURL) ?? [:]
-        let parsed = read(userURL)
-        userBroken = parsed == nil && FileManager.default.fileExists(atPath: userURL.path)
-        // first run after 0.4: seed the file from what UserDefaults already holds
-        let user = parsed ?? [
-            "settings": Dictionary(uniqueKeysWithValues: settingKeys.map { ($0, Pref.d.bool(forKey: $0)) }),
-            "pattern": currentPattern(), "saved": savedLooks()
-        ]
-        let settings = (user["settings"] as? [String: Any] ?? [:])
-            .merging(managed["settings"] as? [String: Any] ?? [:]) { $1 }
-        for k in settingKeys {
-            if let b = settings[k] as? Bool { Pref.d.set(b, forKey: k) }
+    static func setPattern(_ pattern: [String: Any]) {
+        files.setPattern(pattern)
+        applyPattern(pattern)
+        Pref.d.set(files.pattern?["id"], forKey: "patternID")
+    }
+
+    // Registration supplies a shape even on a clean install. Only migrate a real
+    // pre-KYAML choice, once, before a managed look can populate the defaults.
+    private static func legacyDocument() -> [String: Any]? {
+        let d = Pref.d, app = Bundle.main.bundleIdentifier ?? ProcessInfo.processInfo.processName
+        guard !d.bool(forKey: "loadedKYAML"), let domain = d.persistentDomain(forName: app) else { return nil }
+        var doc: [String: Any] = [:]
+        if domain["shape"] != nil || domain["patternID"] != nil { doc["pattern"] = currentPattern() }
+        if domain["saved"] != nil { doc["saved"] = savedLooks() }
+        let settings = domain.filter { settingKeys.contains($0.key) }
+        if !settings.isEmpty { doc["settings"] = settings }
+        return doc.isEmpty ? nil : doc
+    }
+
+    @discardableResult static func load() -> Bool {
+        guard let view = files.load(legacy: legacyDocument()) else { return false }
+        if !Pref.d.bool(forKey: "loadedKYAML") { Pref.d.set(true, forKey: "loadedKYAML") }
+        for (key, value) in view.settings where Pref.d.bool(forKey: key) != value {
+            Pref.d.set(value, forKey: key)
         }
-        let mine = (managed["saved"] as? [Any] ?? []).compactMap { $0 as? [String: Any] }.map(withID)
-        managedIDs = Set(mine.compactMap { $0["id"] as? String })
-        var seen = Set<String>()
-        let saved = (mine + (user["saved"] as? [Any] ?? []).compactMap { $0 as? [String: Any] }.map(withID))
-            .filter { seen.insert($0["id"] as? String ?? "").inserted }
-        storeLooks(saved)
-        if let p = resolve(managed["pattern"] ?? user["pattern"], saved) { applyPattern(p) }
-        stamps = [stamp(managedURL), stamp(userURL)]
-        save()
+        storeLooks(view.saved)
+        if let pattern = files.pattern { applyPattern(pattern) }
+        Pref.d.set(files.pattern?["id"], forKey: "patternID")
+        return true
     }
 
     static func save() {
-        let p = currentPattern()
-        if Pref.d.string(forKey: "patternID") != p["id"] as? String { Pref.d.set(p["id"], forKey: "patternID") }
-        guard !userBroken else { return }
-        let doc: [String: Any] = [
-            "settings": Dictionary(uniqueKeysWithValues: settingKeys.map { ($0, Pref.d.bool(forKey: $0)) }),
-            "pattern": p,
-            "saved": savedLooks().filter { !managedIDs.contains($0["id"] as? String ?? "") }
+        let settings = Dictionary(uniqueKeysWithValues: settingKeys.map { ($0, Pref.d.bool(forKey: $0)) })
+        files.save(settings: settings, saved: savedLooks())
+    }
+
+    @discardableResult static func poll() -> Bool { files.changed && load() }
+}
+
+struct ConfigFiles {
+    let userURL: URL, managedURL: URL
+    private(set) var managedIDs = Set<String>()
+    private(set) var pattern: [String: Any]?
+    private(set) var lastError: String?
+
+    private var localPattern: [String: Any]?
+    private var hiddenLooks: [[String: Any]] = []
+    private var managedKeys = Set<String>()
+    private var hiddenSettings: [String: Bool] = [:]
+    private var lastWritten: String?
+    private var stamps = ["", ""]
+    private var readFailed = true
+
+    init(userURL: URL, managedURL: URL) {
+        self.userURL = userURL
+        self.managedURL = managedURL
+    }
+
+    mutating func setPattern(_ raw: [String: Any]) {
+        localPattern = withID(raw)
+        pattern = localPattern
+    }
+
+    private func read(_ url: URL) throws -> [String: Any]? {
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        let text = try String(contentsOf: url, encoding: .utf8)
+        guard let doc = try KYAML.parse(text) as? [String: Any],
+              doc["saved"] == nil || doc["saved"] is [[String: Any]],
+              doc["settings"] == nil || doc["settings"] is [String: Bool]
+        else { throw KYAML.Bad(description: "Invalid configuration in \(url.lastPathComponent)") }
+        return doc
+    }
+
+    mutating func load(
+        legacy: @autoclosure () -> [String: Any]? = nil
+    ) -> (settings: [String: Bool], saved: [[String: Any]])? {
+        stamps = fileStamps
+        do {
+            let managed = try read(managedURL) ?? [:]
+            let user = try read(userURL)
+            let local = user ?? legacy()
+            let base = Pref.base.compactMapValues { $0 as? Bool }
+            let settings = local?["settings"] as? [String: Bool] ?? [:]
+            let forced = managed["settings"] as? [String: Bool] ?? [:]
+            let effective = base.merging(settings) { $1 }.merging(forced) { $1 }
+                .filter { Config.settingKeys.contains($0.key) }
+
+            let mine = (local?["saved"] as? [[String: Any]] ?? []).map(withID)
+            let shared = (managed["saved"] as? [[String: Any]] ?? []).map(withID)
+            var seen = Set<String>()
+            let saved = (shared + mine).filter { seen.insert($0["id"] as? String ?? "").inserted }
+            let own = try resolve(local?["pattern"], saved)
+            let active = try resolve(managed["pattern"], saved) ?? own
+
+            managedIDs = Set(shared.compactMap { $0["id"] as? String })
+            hiddenLooks = mine.filter { managedIDs.contains($0["id"] as? String ?? "") }
+            managedKeys = Set(forced.keys)
+            hiddenSettings = settings.filter { managedKeys.contains($0.key) }
+            localPattern = own
+            pattern = active
+            readFailed = false
+            lastError = nil
+            if user == nil, local != nil {
+                // Persist legacy choices before replacing defaults with the merged view.
+                lastWritten = nil
+                save(settings: effective, saved: saved)
+                guard lastError == nil else { return nil }
+            } else {
+                // Keep hand-edited files byte-for-byte until something actually changes.
+                lastWritten = contents(settings: effective, saved: saved)
+            }
+            return (effective, saved)
+        } catch {
+            readFailed = true
+            lastError = "Couldn't read Pixeldish settings. \(error)"
+            return nil
+        }
+    }
+
+    private func resolve(_ value: Any?, _ saved: [[String: Any]]) throws -> [String: Any]? {
+        guard let value else { return nil }
+        // Old configs use numeric indices and are normalized on load.
+        if let pattern = value as? [String: Any] { return withID(pattern) }
+        guard let found = Config.resolve(value, saved) else { throw KYAML.Bad(description: "Unknown saved pattern") }
+        return found
+    }
+
+    private func contents(settings: [String: Bool], saved: [[String: Any]]) -> String {
+        let local = saved.filter { !managedIDs.contains($0["id"] as? String ?? "") }.map(withID)
+        var doc: [String: Any] = [
+            "settings": settings.filter { !managedKeys.contains($0.key) }.merging(hiddenSettings) { $1 },
+            "saved": local + hiddenLooks
         ]
-        let text = "# written by pixeldish on every change; nix-darwin's /etc/pixeldish/config.kyaml wins over it\n"
-            + KYAML.emit(doc) + "\n"
+        doc["pattern"] = localPattern
+        return "# Pixeldish settings. /etc/pixeldish/config.kyaml takes precedence.\n" + KYAML.emit(doc) + "\n"
+    }
+
+    mutating func save(settings: [String: Bool], saved: [[String: Any]]) {
+        guard !readFailed else { return }
+        let text = contents(settings: settings, saved: saved)
+        lastError = nil
         guard text != lastWritten else { return }
-        lastWritten = text
-        try? FileManager.default.createDirectory(
-            at: userURL.deletingLastPathComponent(),
-            withIntermediateDirectories: true
-        )
-        try? text.write(to: userURL, atomically: true, encoding: .utf8)
-        stamps[1] = stamp(userURL)
-    }
-
-    // nix swaps the /etc symlink rather than touching a file, so compare the resolved path too
-    static func stamp(_ url: URL) -> String {
-        let r = url.resolvingSymlinksInPath()
-        let m = (try? FileManager.default.attributesOfItem(atPath: r.path))?[.modificationDate] as? Date
-        return "\(r.path)@\(m?.timeIntervalSince1970 ?? 0)"
-    }
-
-    static func poll() {
-        let now = [stamp(managedURL), stamp(userURL)]
-        guard now != stamps else { return }
-        if now[0] == stamps[0], (try? String(contentsOf: userURL, encoding: .utf8)) == lastWritten {
-            stamps = now
+        guard stamp(userURL) == stamps[0] else {
+            lastError = "Pixeldish settings changed on disk. Wait for the reload and try again."
             return
         }
-        load()
+        do {
+            try FileManager.default.createDirectory(
+                at: userURL.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+            try text.write(to: userURL, atomically: true, encoding: .utf8)
+            lastWritten = text
+            stamps[0] = stamp(userURL)
+        } catch {
+            lastError = "Couldn't save Pixeldish settings. \(error.localizedDescription)"
+        }
     }
+
+    // Nix swaps the /etc symlink instead of touching a file.
+    private func stamp(_ url: URL) -> String {
+        let r = url.resolvingSymlinksInPath()
+        let info = try? FileManager.default.attributesOfItem(atPath: r.path)
+        let inode = info?[.systemFileNumber] as? NSNumber
+        let m = info?[.modificationDate] as? Date
+        return "\(r.path)@\(inode?.uint64Value ?? 0)@\(m?.timeIntervalSince1970 ?? 0)"
+    }
+
+    private var fileStamps: [String] { [stamp(userURL), stamp(managedURL)] }
+    var changed: Bool { fileStamps != stamps }
 }
 
 // --check: what nix runs on the config it generates, so a typo fails the build
 // instead of silently falling back to a default
 func patternProblems(_ d: [String: Any]) -> [String] {
-    var out: [String] = []
-    let known = Set(KYAML.order + ["paletteName"])
-    out += d.keys.filter { !known.contains($0) }.map { "unknown key \($0)" }
-    func named(_ k: String, _ names: [String]) {
-        if let s = d[k] as? String, !names.contains(where: { $0.caseInsensitiveCompare(s) == .orderedSame }) {
-            out.append("unknown \(k) \"\(s)\" (one of: \(names.joined(separator: ", ")))")
+    let known = Set(KYAML.order + ["paletteName"]).subtracting(["settings", "pattern", "saved"])
+    var out = d.keys.filter { !known.contains($0) }.map { "unknown key \($0)" }
+    func named(_ key: String, _ names: [String]) -> Int? {
+        guard let value = d[key] else { return nil }
+        if let s = value as? String,
+           let index = names.firstIndex(where: { $0.caseInsensitiveCompare(s) == .orderedSame }) {
+            return index
+        }
+        if let i = value as? Int, names.indices.contains(i) { return i }
+        out.append("unknown \(key) \"\(value)\" (one of: \(names.joined(separator: ", ")))")
+        return nil
+    }
+    let shape = named("shape", kShapeNames)
+    _ = named("dither", kDitherNames)
+    let palettes = kPalettes.map(\.0).filter { $0 != "Custom" } + ["Custom"]
+    let palette = named(d["paletteName"] == nil ? "palette" : "paletteName", palettes)
+    if palette == palettes.count - 1 || d["custom"] != nil {
+        let stops = d["custom"] as? [String] ?? []
+        if stops.count != 5 || !stops.allSatisfy({ rgb($0) != nil }) {
+            out.append("custom requires five #RRGGBB colours")
         }
     }
-    named("shape", kShapeNames)
-    named("dither", kDitherNames)
-    named("palette", kPalettes.map(\.0) + ["Custom"])
-    for k in kPatternNumbers {
-        if let x = (d[k] as? NSNumber)?.doubleValue, let r = kRanges[k],
-           !r.contains(x) { out.append("\(k) \(x) outside \(r)") }
+    if let value = d["invert"], !(value is Bool) { out.append("invert requires true or false") }
+    for key in kPatternNumbers + ["seed", "colors"] {
+        guard let value = d[key] else { continue }
+        let range = kRanges[key] ?? (key == "seed" ? 0 ... 1_000 : 2 ... 5)
+        if !validNumber(value, in: range, integer: key == "colors") {
+            out.append("\(key) \(value) outside \(range)")
+        }
     }
-    let shape = kShapeNames.firstIndex { $0.caseInsensitiveCompare(d["shape"] as? String ?? "") == .orderedSame } ?? -1
-    for (k, v) in d["params"] as? [String: Any] ?? [:] {
-        guard let p = shape < 0 ? nil : shapeParams(shape).first(where: { $0.key == k }) else {
-            out.append("\(d["shape"] ?? "?") has no param \(k)")
+    if let value = d["params"], !(value is [String: Any]) { out.append("params requires a map") }
+    for (key, value) in d["params"] as? [String: Any] ?? [:] {
+        guard let shape, let p = shapeParams(shape).first(where: { $0.key == key }) else {
+            out.append("\(d["shape"] ?? "?") has no param \(key)")
             continue
         }
-        if let x = (v as? NSNumber)?.doubleValue, !p.range.contains(x) { out.append("\(k) \(x) outside \(p.range)") }
+        if !validNumber(value, in: p.range) { out.append("\(key) \(value) outside \(p.range)") }
     }
     return out
+}
+
+private func validNumber(_ value: Any, in range: ClosedRange<Double>, integer: Bool = false) -> Bool {
+    guard let n = value as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID() else { return false }
+    let v = n.doubleValue
+    return v.isFinite && range.contains(v) && (!integer || v.rounded() == v)
 }
 
 func checkConfig(_ path: String) -> Bool {

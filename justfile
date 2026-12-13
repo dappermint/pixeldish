@@ -1,9 +1,9 @@
 APP_NAME := "Pixeldish"
 BUNDLE   := "lgbt.dappy.pixeldish"
-VERSION  := "0.9.5"
+VERSION  := "0.9.9"
 APP      := "build/Pixeldish.app"
 BIN      := APP / "Contents/MacOS/Pixeldish"
-SWIFTC   := "/usr/bin/xcrun swiftc"
+SWIFTC   := "/usr/bin/xcrun swiftc -target " + `/usr/bin/uname -m` + "-apple-macosx14.0"
 METAL    := env("METAL", "/usr/bin/xcrun metal")
 
 # needs Xcode's Metal Toolchain, the Command Line Tools have no metal compiler
@@ -11,14 +11,14 @@ shader:
     mkdir -p build
     {{METAL}} -mmacosx-version-min=14.0 -o build/shader.metallib src/render/shader.metal
 
-build: shader
+build: shader icon
     #!/usr/bin/env bash
     set -euo pipefail
     mkdir -p "{{APP}}/Contents/MacOS" "{{APP}}/Contents/Resources"
     {{SWIFTC}} -O -o "{{BIN}}" $(find src -name "*.swift")
     cp build/shader.metallib "{{APP}}/Contents/Resources/"
     cp Info.plist "{{APP}}/Contents/"
-    if [ -f build/AppIcon.icns ]; then cp build/AppIcon.icns "{{APP}}/Contents/Resources/"; fi
+    cp build/AppIcon.icns tools/DishTemplate*.png "{{APP}}/Contents/Resources/"
     # the screen saver ships inside the app, which installs it on launch; signed
     # first because signing the app seals it as a resource
     SAVER="{{APP}}/Contents/Resources/Pixeldish.saver"
@@ -74,8 +74,7 @@ icon:
     iconutil -c icns build/icon.iconset -o build/AppIcon.icns
     echo "icon: build/AppIcon.icns"
 
-# the icon has to exist before the bundle is signed, so build it first
-install: icon build
+install: build
     rm -rf "/Applications/{{APP_NAME}}.app"
     cp -R "{{APP}}" "/Applications/{{APP_NAME}}.app"
     @echo "installed /Applications/{{APP_NAME}}.app"
@@ -84,7 +83,7 @@ run: install
     pkill -x {{APP_NAME}} 2>/dev/null || true
     open "/Applications/{{APP_NAME}}.app"
 
-dmg: icon build
+dmg: build
     #!/usr/bin/env bash
     set -euo pipefail
     rm -rf build/dmg && mkdir -p build/dmg

@@ -708,6 +708,7 @@ static float particleField(texture2d<float> dens, float2 uv, float2 res, bool ma
 }
 
 #include "wake.metal"
+#include "echo.metal"
 
 // ---------------------------------------------------------------- shapes
 
@@ -924,7 +925,7 @@ static float fieldOf(int shape, float2 uv, float seed, float warp, float time, f
         // escape counts pile up near zero, the fourth root spreads them over the ramp
         return sqrt(sqrt(saturate((float(i) - log2(log2(m2)) + 2.0) / 40.0)));
     }
-    default: {  // kali: the kaliset fold, abs(p)/dot(p,p) - c, iterated
+    case 14: {  // kali: the kaliset fold, abs(p)/dot(p,p) - c, iterated
         float2 p = rot(k.z * 6.2831853) * uv * 0.8 + drift * loop(1.5, time * 0.02);
         float2 c = float2(0.55, 0.6) + (k.xy - 0.5) * 0.2 + warp * 0.075;
         float acc = 0.0, prev = 0.0;
@@ -1223,6 +1224,7 @@ static float fieldOf(int shape, float2 uv, float seed, float warp, float time, f
         float ribs = 0.9 + 0.1 * cos(f.x * 40.0);
         return saturate(mix(glow * ribs * 0.85 + 0.06, 0.03, grout) + 0.3 * bevel * glow);
     }
+    default: return 0.0;
     }
 }
 
@@ -1366,6 +1368,8 @@ fragment float4 fmain(float4 pos [[position]],
             pipeMat = int(pt.y + 0.5);
         } else if (shape == 33) {
             field = wakeField(trace, filaments, uv, u);
+        } else if (shape == 34) {
+            field = echoField(uv, u);
         } else if (shape == 31 || shape == 32) {
             field = particleField(trace, uv, res, shape == 32, u.shp[1].w);
         } else {

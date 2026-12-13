@@ -1,7 +1,7 @@
 import Foundation
 
 func galleryChecks() -> [(String, Bool)] {
-    let base = GalleryLook([
+    let base = WallpaperLook([
         "shape": "Wake",
         "palette": "Custom",
         "dither": "Bayer 4",
@@ -10,7 +10,7 @@ func galleryChecks() -> [(String, Bool)] {
         "params": ["gravity": 0.4, "viscosity": 2]
     ])
     let palettes = base.variations(.palette), dithers = base.variations(.dither)
-    func without(_ look: GalleryLook, _ keys: Set<String>) -> String {
+    func without(_ look: WallpaperLook, _ keys: Set<String>) -> String {
         KYAML.emit(look.pattern.filter { !keys.contains($0.key) }, line: true)
     }
     let ids = Set(["a", "b", "c", "d"])

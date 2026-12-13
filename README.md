@@ -1,81 +1,23 @@
-# Pixeldish
+# <img src="tools/AppIcon.png" alt="" width="44" align="absmiddle"> Pixeldish
 
-Dithered procedural wallpapers for macOS. A small native menu bar app written
-in Swift and Metal. It has no dock icon and no dependencies.
+Animated, dithered wallpapers for macOS. Pick a generator or open a photo,
+tune it in a live Metal preview, then choose **Set Wallpaper** for the display
+you want to change.
 
-<p>
-  <img src="assets/cells.gif" width="32%" alt="Voronoi shape, Bayer 8 dither, Iris palette, animated">
-  <img src="assets/circuit.gif" width="32%" alt="Circuit shape, Bayer 8 dither, Dracula palette, animated">
-  <img src="assets/pipes.gif" width="32%" alt="Pipes shape, Bayer 8 dither, Van Helsing palette, animated">
-  <img src="assets/protodisk.gif" width="32%" alt="Protodisk shape, Bayer 8 dither, Ember palette, animated">
-  <img src="assets/magnetar.gif" width="32%" alt="Magnetar shape, Bayer 8 dither, Mocha palette, animated">
-  <img src="assets/wake.gif" width="32%" alt="Wake in Ember and Bayer 8: a hypergiant sends a ribbon of plasma past a protostar">
+[Download for Mac](https://github.com/dappermint/pixeldish/releases/latest) ·
+[Homebrew](#install) · [Keyboard shortcuts](#keyboard-shortcuts) · [nix-darwin](#nix-darwin)
+
+<p align="center">
+  <img src="assets/echo.gif" width="640" alt="A blue-white flash illuminates successive rings of interstellar dust around a star.">
+  <br>
+  <em>Light Echo · Void palette · Bayer 8 · one 30-second pulse shown in 10 seconds</em>
 </p>
 
-## Features
-
-- 34 shape generators: drift, shepard, sines, fringe, curtain, voronoi, contour,
-  vortex, sweep, glitch, twill, belts, circuit, julia, kali, torus, kerr, binary,
-  cygnus, pipes, drape, mercury, tyndall, corona, streamer, borealis, pulsar,
-  limelight, shutter, limb, luxfer, protodisk, magnetar, wake
-- kerr ray traces a Kerr null geodesic per pixel onto a Page-Thorne disk with
-  g^4 beaming; the selftest checks the shadow against Bardeen's analytic edge.
-  binary superposes two Schwarzschild lenses, cygnus is a hole fed by a
-  Roche-lobe-filling supergiant
-- protodisk and magnetar are GPU particle sims. protodisk is a physics sandbox:
-  every step the gas deposits on a grid that gives back the disk's own gravity
-  and pressure, three planets orbit as a live n-body system that the disk pulls
-  on in turn, and dust drifts through the gas toward wherever its pressure
-  peaks. the spiral arms, wakes, clumps and dust lanes are whatever those forces
-  make; magnetar runs
-  plasma along the loops of a tilted, spinning dipole and periodically blows the
-  flaring loops open. The particle count follows the pixel count, so the density
-  knob costs the same on any display
-- in wake, a hypergiant fills one side of the desktop. A prominence rises above
-  its mottled surface and a stream of plasma blows past a much smaller protostar.
-  The wind leaves the visible stellar surface and the companion’s gravity bends
-  it into a wake. The editor exposes wind speed and gravity, with viscosity,
-  companion jets and frame rate under Advanced.
-- per-shape knobs: torus size, thickness, tumble, chase and windings; kerr spin
-  (0 is Schwarzschild), inclination, mass, disk temperature and radius; binary
-  mass ratio, separation, inclination, orbit speed, disk temperature; cygnus
-  star mass, inclination, orbit speed, stream, disk temperature; pipes pipe
-  radius, joint style (elbows, mixed, spheres), grid scale, travel speed and
-  highlight shine; protodisk inclination, disk mass, planet mass, cooling
-  time, particle density and dust share; magnetar inclination, obliquity, loops, flare
-  period and particle density. On the black holes warp is disk turbulence
-- patterns with ids: every look has a UUID derived from its content, so the same
-  picture has the same id on any machine. Copy pattern / Paste pattern move it
-  as one line of KYAML
-- config in `~/.config/pixeldish/config.kyaml`, and a nix-darwin module that sets
-  everything down to the exact pattern
-- 13 dithers: smooth, poster, bayer 2/4/8/16, R2 (plastic-constant
-  quasirandom), interleaved gradient noise, halftone, lines, diamond, ascii,
-  benday
-- 20 palettes (Dracula Pro, Van Helsing, Catppuccin Mocha/Latte, Nord, Gruvbox,
-  Tokyo Night, Rose Pine and more), plus a custom one: pick five colours or
-  build it from a photo
-- stops drawing when a display is fully covered, holds the frame in Low Power
-  Mode
-- shuffle generated patterns or rotate through saved looks, manually or every hour
-- hyper: demo mode that draws at the display's top refresh rate (120 Hz on
-  ProMotion); pipes, protodisk, magnetar and wake default to 60 fps (frame rate
-  slider, 15 to 120) and drop as windows cover more of the display
-- live animated desktop layer on every display, or a still frame
-- use a photo as the source image
-- export a PNG for each display
-- preset gallery with six starter looks and thumbnails of your saved patterns
-- rename saved looks, step back through history, or launch at login
-- keeps the system wallpaper in step: Mission Control, the lock screen and the
-  desktop after quitting show a still of the current look
-- screen saver: the app installs Pixeldish.saver into `~/Library/Screen Savers`
-  on launch; pick it in System Settings > Screen Saver to get the current look
-  when idle and on lock
-
-Each generated shuffle or reseed takes a new seed from the clock. The seed changes more
-than the noise offset: it also picks scale, spiral direction and drift.
-
 ## Install
+
+The release build is for **Apple silicon Macs running macOS 14 Sonoma or later**.
+Download the [latest DMG](https://github.com/dappermint/pixeldish/releases/latest) and
+drag Pixeldish into Applications, or install it with Homebrew.
 
 ```sh
 brew tap dappermint/tap
@@ -83,58 +25,166 @@ brew trust --cask dappermint/tap/pixeldish
 brew install --cask pixeldish
 ```
 
-`brew trust` is needed once, because Homebrew won't load a cask from a
-third-party tap until you trust it. Update with `brew upgrade --cask pixeldish`,
-remove with `brew uninstall --zap --cask pixeldish` (also deletes prefs, the screen saver and the synced wallpaper stills).
+The [trust command](https://docs.brew.sh/Manpage#trust-options-target-) applies
+to the Pixeldish cask. Update with `brew upgrade --cask pixeldish`.
 
-Or grab the dmg from [Releases](../../releases) and drag Pixeldish to
-Applications. It is ad-hoc signed and not notarized, so the first launch needs
-right-click, then Open.
+The DMG contains an ad hoc signed app without Apple notarization. If macOS
+blocks it, review [Apple’s guidance on opening apps safely](https://support.apple.com/en-us/102445)
+before deciding whether to open it.
 
-Or build it yourself (below) and run `just install`.
+**Upgrading from 0.9.5?** Open Pixeldish from Applications or the new radio
+dish in the menu bar. Gallery and Editor now share one window. Your existing
+wallpaper and saved looks load automatically. **⌘R** shuffles the preview.
+Use **Shuffle** in the menu bar to change the desktop directly.
 
-## Usage
+## Make your first wallpaper
 
-Click the grid icon in the menu bar:
+1. **Choose a display and a look.** A fresh install previews **Light Echo**
+   and leaves the desktop alone. Pick a preset in the sidebar or choose
+   **File → Open Photo**.
+2. **Experiment in the preview.** It stays above the controls as you scroll.
+   Try increasing **Dust depth** to separate the light fronts, then narrow
+   **Pulse width** to pick out fine filaments. **Reseed** changes the clouds.
+   Undo rolls back a whole slider drag.
+3. **Decide what to keep.** **Save Look** adds the generator recipe to
+   your library. **Export PNG** renders the draft at the selected display’s
+   resolution. Only **Set Wallpaper** applies your edits to the desktop.
 
-| item | key |
-|---|---|
-| Gallery | ⌘G |
-| Editor | ⌘E |
-| Shuffle | ⌘R |
-| Previous | ⌘P |
-| Save look | ⌘S |
-| Copy pattern | ⌘C |
-| Paste pattern | ⌘V |
+Use **Variations…** beside a thumbnail to compare palettes or dithers on the
+same frame. The first thumbnail is the original. You can rename or delete
+your saved looks from the same menu.
+
+Switching displays or closing the editor discards unapplied changes. When
+the last window closes, the Dock icon disappears and the wallpaper keeps
+running. Click the radio dish to reopen the editor on the current wallpaper,
+pause animation, shuffle, go back or quit. Quitting leaves a still image
+on the desktop.
+
+### Displays and shuffle
+
+| To do this | Choose |
+| --- | --- |
+| Give a new monitor the same look as the main display | Connect it. It follows the main display automatically. |
+| Give one monitor its own wallpaper | Select it, edit a look and choose **Set Wallpaper**, or shuffle that monitor from the menu bar. |
+| Link the monitor again | **Mirror Main Display** followed by **Set Wallpaper** |
+| Shuffle all independent wallpapers and keep mirrors linked | **Shuffle → All Displays** in the menu bar |
+| Go back one wallpaper on a monitor | **Previous Wallpaper** in the menu bar, then the display |
+
+Pixeldish remembers physical displays by their macOS UUID. Adapters reporting
+duplicate identities can make monitors hard to distinguish after reconnection.
+
+In **Settings → Shuffle**, choose generated patterns or saved looks and turn
+on hourly shuffle if you want it. Each independent display remembers its own
+place in the saved collection across restarts. Managed looks count too.
+An empty collection leaves the wallpaper unchanged.
+
+### Photos, screen saver and power
+
+- **Photos.** Applying a photo keeps a local copy under
+  `~/Library/Application Support/Pixeldish/Photos`. You can move the original.
+  Copies referenced by the last 24 changes per display stay available for
+  **Previous Wallpaper**. If a local copy goes missing, choose a replacement.
+- **Sharing.** Photo drafts support **Export PNG**. **Save Look** and **Copy
+  Pattern** are disabled for photos. To share colours from an image, choose
+  **Palette from Photo** on a generator. Only the five colours go into the recipe.
+- **Screen saver.** Pixeldish installs and updates `Pixeldish.saver` in
+  `~/Library/Screen Savers` on launch. Select it in System Settings to use
+  the main generator while idle. The saver never loads private photos.
+- **Power.** Low Power Mode pauses animation. The preview starts paused with
+  Reduce Motion. **Settings → Wallpaper** controls desktop animation, maximum
+  refresh rate and the frame rate for Pipes, Protodisk, Magnetar and Wake.
+  These simulations slow down as windows cover the display.
+
+To remove the Homebrew app, use `brew uninstall --cask pixeldish`.
+Adding `--zap` also removes the configuration, saved looks, local photo
+copies, screen saver and wallpaper stills. Keep any files you need first.
+
+## Gallery
+
+Pixeldish includes **35 generators, 13 dithers and 20 palettes**. You can
+also mix five custom colours. The renderer orders them by luminance and
+uses the full range even when you reduce the number of colours.
+
+<p>
+  <img src="assets/cells.gif" width="32%" alt="Iris Voronoi cells in Bayer 8">
+  <img src="assets/circuit.gif" width="32%" alt="Dracula Circuit in Bayer 8">
+  <img src="assets/pipes.gif" width="32%" alt="Van Helsing Pipes in Bayer 8">
+  <img src="assets/protodisk.gif" width="32%" alt="Ember Protodisk with spiral dust lanes">
+  <img src="assets/magnetar.gif" width="32%" alt="Mocha Magnetar with flaring magnetic loops">
+  <img src="assets/wake.gif" width="32%" alt="Stellar wind flowing around a protostar in Ember Wake">
+</p>
+
+<details>
+<summary>How the astronomy generators work</summary>
+
+- **Echo** lights three fixed layers of dust. The extra distance light
+  travels via each dust cloud determines when that part of the cloud glows.
+  Pulse period ranges from 12 to 60 seconds at the default speed.
+- **Kerr** traces light around a rotating black hole onto a Page–Thorne
+  disk. The self-test checks its shadow against Bardeen’s analytic edge.
+  **Binary** combines two Schwarzschild lenses. **Cygnus** models a black
+  hole fed by a companion star.
+- **Protodisk** simulates gas pressure, the disk’s own gravity, three
+  orbiting planets and dust drifting toward pressure peaks. The simulation
+  produces the spiral arms and gaps.
+- **Magnetar** follows plasma along a tilted, spinning magnetic dipole.
+  Adjust the number of loops, tilt and flare period.
+- **Wake** sends a hypergiant’s wind past a protostar. The companion’s
+  gravity bends the stream. Try wind speed and gravity first, then open
+  **Advanced** for viscosity and jets.
+
+</details>
+
+<details>
+<summary>All generator and dither names</summary>
+
+**Generators** — Drift, Shepard, Sines, Fringe, Curtain, Voronoi, Contour,
+Vortex, Sweep, Glitch, Twill, Belts, Circuit, Julia, Kali, Torus, Kerr,
+Binary, Cygnus, Pipes, Drape, Mercury, Tyndall, Corona, Streamer, Borealis,
+Pulsar, Limelight, Shutter, Limb, Luxfer, Protodisk, Magnetar, Wake and Echo.
+
+**Dithers** — Smooth, Poster, Bayer 2, Bayer 4, Bayer 8, Bayer 16, Noise,
+R2, Halftone, Lines, Diamond, ASCII and Benday.
+
+</details>
+
+## Keyboard shortcuts
+
+| Editor command | Shortcut |
+| --- | --- |
+| Open Photo | ⌘O |
+| Save Look | ⌘S |
+| Export PNG | ⌘E |
+| Set Wallpaper | ⌘Return |
+| Undo / Redo | ⌘Z / ⇧⌘Z |
+| Shuffle Preview | ⌘R |
+| Copy / Paste Pattern | ⇧⌘C / ⇧⌘V |
+| Settings | ⌘, |
+| Show Pixeldish | ⌘0 |
+| Close window | ⌘W |
 | Quit | ⌘Q |
 
-The editor has every knob: shape, dither, palette, colour count, pixel size,
-warp, contrast, grain, vignette, zoom, spread, speed, invert, animate, hyper
-and hourly shuffle. Under **Behaviour → Shuffle source**, choose **Saved looks**
-to rotate through the gallery's saved patterns, including Nix-managed ones.
-Each saved look gets a turn before the cycle starts over, even across app
-restarts. An empty collection leaves the wallpaper as it is.
+## Share and configure looks
 
-Open **Gallery** from the menu bar or editor. Click a thumbnail to apply its
-pattern. **Save current look** adds your settings to Saved. Use the menu beside
-a saved look to rename or delete it. Choose **Variations…** from any preset
-or saved look's menu to compare four palettes or four dithers on the same frame.
-The first thumbnail is the original. Click a thumbnail to apply it, or cancel
-to keep the current wallpaper. Looks supplied by Nix can be edited in your
-configuration.
+**Copy Pattern** puts a one-line [KYAML](https://kubernetes.io/docs/reference/encodings/kyaml/)
+recipe on the clipboard. **Paste Pattern** previews a recipe or the ID of a
+saved look. Try copying this line to recreate the Light Echo preset.
 
-## Patterns and config
+```yaml
+{shape: "Echo", palette: "Void", dither: "Bayer 8", seed: 128.641, pixelSize: 1, grain: 0, vignette: 0, warp: 0.5, params: {period: 30, width: 1, depth: 1, density: 1}}
+```
 
-The app keeps its config in `~/.config/pixeldish/config.kyaml` and rewrites it
-on every change. [KYAML](https://kubernetes.io/docs/reference/encodings/kyaml/)
-is the strict flow-style YAML subset kubectl emits, so any YAML tool reads it:
+Pixeldish stores settings, saved looks and the main generator in
+`~/.config/pixeldish/config.kyaml` or under `$XDG_CONFIG_HOME`. You can omit
+`pattern` to save preferences without choosing a wallpaper. Display assignments,
+history and photo paths stay local.
 
 ```yaml
 {
   settings: {animate: true, autoShuffle: false, hyper: false},
   pattern: {
     shape: "Kerr",
-    palette: "Dracula Pro",
+    palette: "Dracula",
     dither: "Bayer 8",
     params: {spin: 0.95, inclination: 84, temperature: 1.3},
   },
@@ -142,15 +192,9 @@ is the strict flow-style YAML subset kubectl emits, so any YAML tool reads it:
 }
 ```
 
-Fields left out take their defaults. Shape, dither and palette go by name; a
-`Custom` palette carries its five colours in `custom: ["#rrggbb", ...]`. A
-pattern's id is a UUIDv5 of its canonical form without the name, so renaming
-keeps it and any other change makes a new one. Copy pattern puts the active
-pattern on the clipboard as one line, with its id; Paste pattern takes that or
-the id of a saved pattern.
-
-`Pixeldish --check file.kyaml` validates a config or a single pattern, prints
-each pattern's id and fails on unknown names, params or out-of-range values:
+Omitted fields take their defaults. A `Custom` palette includes five
+`#rrggbb` strings in `custom`. The UUIDv5 pattern ID comes from the normalized
+recipe, so renaming a look preserves its ID. Check a file and print its IDs with
 
 ```sh
 /Applications/Pixeldish.app/Contents/MacOS/Pixeldish --check ~/.config/pixeldish/config.kyaml
@@ -158,97 +202,69 @@ each pattern's id and fails on unknown names, params or out-of-range values:
 
 ### nix-darwin
 
+Add Pixeldish to your flake inputs.
+
+```nix
+inputs.pixeldish.url = "github:dappermint/pixeldish";
+```
+
+Import the module in your Darwin configuration with the `pixeldish` input in scope.
+
 ```nix
 {
-  inputs.pixeldish.url = "github:dappermint/pixeldish";
-
-  # in the darwinSystem modules
-  imports = [ inputs.pixeldish.darwinModules.default ];
+  imports = [ pixeldish.darwinModules.default ];
   services.pixeldish = {
     enable = true;
     settings.animate = true;
     pattern = {
       shape = "Kerr";
-      palette = "Dracula Pro";
+      palette = "Dracula";
       dither = "Bayer 8";
       params = { spin = 0.95; inclination = 84; };
     };
-    # or paste what Copy pattern gave you
     saved = [ ''{shape: "Torus", palette: "Dusk", params: {windings: 9}}'' ];
   };
 }
 ```
 
-The module installs the app, starts it at login through launchd (leave the
-app's Launch at login off) and writes `/etc/pixeldish/config.kyaml`, which wins
-over the user file: its pattern applies at launch and on every switch that
-changes it, tweaks in the app last until then. `pattern` also takes the id of
-a `saved` entry. The generated file goes through `--check` at build time, so a
-misspelt name fails the switch instead of falling back. The package builds with
-the Command Line Tools' `swiftc`, so it needs `sandbox = false` (the darwin
-default) or `relaxed`.
+The module starts Pixeldish in the background through launchd. Leave
+**Open at Login** off in the app. The module writes `/etc/pixeldish/config.kyaml`
+and validates it with `--check` during the build. The `pattern` option also
+accepts a copied recipe or the ID of a saved entry.
 
-## Building
+Managed settings and the main generator take precedence at launch and on
+config reload. Independent assignments and photos stay local. Removing a
+managed setting or saved look reveals the local version again. Building the
+package needs `sandbox = false` or `relaxed` so Nix can use the Mac’s toolchain.
 
-Needs macOS 14+, the Xcode Command Line Tools and [`just`](https://github.com/casey/just).
+## Build and test
+
+Use macOS 14 or later, [just](https://github.com/casey/just) and Xcode with
+the Metal Toolchain. If needed, install the shader compiler with
+`xcodebuild -downloadComponent MetalToolchain`.
 
 ```sh
-just build      # build/Pixeldish.app
-just install    # icon + build, copy to /Applications
-just run        # install, then launch
-just test       # selftest + palette/dither audit
+just build      # build/Pixeldish.app, including the screen saver
+just test       # offscreen self-tests and palette/dither audit
 just audit      # palette/dither audit only
-just test-live  # check the live desktop window actually draws
-just sheet      # build/contact-sheet.png with every shape x dither
+just sheet      # build/contact-sheet.png with every shape and dither
 just dmg        # build/Pixeldish-<version>.dmg
-just uninstall  # remove the app and its prefs
+just install    # copy the app to /Applications
+just run        # install and launch
+just uninstall  # remove the installed app and its preferences
 ```
 
-`nix develop` gives a shell with `just` and pinned `swiftformat` and
-`swiftlint` for `just fmt` and `just lint`.
+Run `nix develop` for pinned SwiftFormat and SwiftLint versions. Before a
+pull request, run `just lint` and `just test`. The separate `just test-live`
+probe stops the running app and briefly creates desktop windows. Save any
+draft first.
 
-The shader is compiled at build time with `xcrun metal`, so building needs
-Xcode with the Metal Toolchain (`xcodebuild -downloadComponent MetalToolchain`),
-not just the Command Line Tools. It ships as `Contents/Resources/shader.metallib`.
-
-## Layout
-
-| path | what |
-|---|---|
-| `src/main.swift` | entry point: CLI modes, then the app |
-| `src/app/` | menu bar, editor, wallpaper windows, prefs |
-| `src/render/` | shader, renderer, palettes, ASCII atlas |
-| `src/checks/` | selftest, built into the app |
-| `dev/` | dev-only checks, not shipped (palette/dither audit) |
-| `tools/make-icon.swift` | generates the app icon |
-
-## Tests
-
-`--selftest`, `--sheet` and `--capture <path> [w h]` are modes of the app
-binary. The audit lives in `dev/` and `just audit` builds it against the same
-renderer into a separate binary, so it never ships but cannot drift either.
-New dev-only checks go in `dev/` the same way.
-
-Each dither maps the field onto the palette. So anything that darkens or
-roughens the image has to change the field first. If you change the colour
-afterwards, you get colours that aren't in the palette, and they look like
-noise. The audit checks that, plus:
-
-- palette ramps go up in luminance, and no step is too small to dither or big
-  enough to blotch
-- no dither puts out a colour that isn't in the palette (`smooth` is the one
-  exception, it is the plain gradient)
-- each dither reaches every palette level the shape covers
-- a 2-colour render has exactly 2 colours
-- N colours span the whole palette, not just its N darkest entries
-- adjacent saturated entries are at most 90° apart in hue, so the dither does
-  not shimmer
-- `spread` really does widen a narrow shape's range
-
-## Contributing
-
-Issues and PRs are welcome. Run `just lint` and `just test` before you open a PR.
+The app binary also supports `--selftest`, `--sheet <path>` and
+`--capture <path> [width height]`. The [self-tests](src/checks/) exercise the
+[renderer](src/render/) offscreen. The [development audit](dev/) checks
+luminance ramps, palette coverage, colour counts and dithering. It builds
+separately from the app.
 
 ## License
 
-MIT, see [LICENSE](LICENSE).
+[MIT](LICENSE)

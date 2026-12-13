@@ -32,6 +32,7 @@ final class ParticleDrawer {
     // featureless disk; it keeps forming live after that
     var warm = 200
     var key: [Float] = []
+    private var controls = SIMD4<Float>.zero
     var simT: Float = 0
     var frame: UInt32 = 0
     // screen pixels per world unit at the origin, where fmain draws the star
@@ -113,10 +114,13 @@ final class ParticleDrawer {
         pu.deposit = 1 / (Float(count) * (1 - u.shp.1.y))
         pu.seed = u.misc.x
 
-        // the other knobs act on the running sim, so dragging one reshapes it live
+        // Running particles respond on the next step. At a fixed clock only a fresh simulation can reflect edits.
         let newKey = [u.look.x, u.misc.x, Float(count)]
-        if newKey != key || t < simT || particles == nil {
-            guard ensure(count: count, w: w, h: h, isDisk: isDisk) else { return }
+        let knobs = SIMD4(pu.shp0.y, pu.shp0.z, pu.shp0.w, pu.shp1.y)
+        let reset = newKey != key || t < simT || particles == nil || (t == simT && knobs != controls)
+        guard ensure(count: count, w: w, h: h, isDisk: isDisk) else { return }
+        if reset {
+            frame = 0
             pu.reset = 1
             if isDisk {
                 coldDisk(cb, &pu, count, seed: u.misc.x)
@@ -143,6 +147,7 @@ final class ParticleDrawer {
             simT = t
         }
 
+        controls = knobs
         pu.time = t
         splat(cb, &pu, count)
     }
@@ -210,7 +215,6 @@ final class ParticleDrawer {
             press = device.makeTexture(descriptor: gd)
             bodies = device.makeBuffer(length: 96, options: .storageModeShared)
         }
-        frame = 0
         return particles != nil && density != nil && (!isDisk || (press != nil && bodies != nil))
     }
 

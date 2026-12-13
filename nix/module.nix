@@ -22,7 +22,7 @@ let
   patternType = types.submodule {
     options = {
       name = opt types.str "label shown in the saved list";
-      shape = opt types.str "Drift, Shepard, ... Torus, Kerr, Binary, Cygnus";
+      shape = opt types.str "Drift, Shepard, ... Torus, Kerr, Binary, Cygnus, Echo";
       dither = opt types.str "Smooth, Poster, Bayer 2/4/8/16, Noise, R2, Halftone, Lines, Diamond, ASCII, Benday";
       palette = opt types.str "palette name, or Custom together with `custom`";
       custom = opt (types.listOf types.str) "five #rrggbb colours for palette = Custom";
@@ -77,7 +77,7 @@ in
       example = lib.literalExpression ''
         {
           shape = "Kerr";
-          palette = "Dracula Pro";
+          palette = "Dracula";
           dither = "Bayer 8";
           params = { spin = 0.95; inclination = 84; temperature = 1.3; };
         }
@@ -103,7 +103,7 @@ in
     # launchd starts it at login, so leave the app's own Launch at login off.
     # Quitting from the menu exits 0 and stays quit; a crash gets restarted
     launchd.user.agents.pixeldish = {
-      command = "${cfg.package}/Applications/Pixeldish.app/Contents/MacOS/Pixeldish";
+      command = "${cfg.package}/Applications/Pixeldish.app/Contents/MacOS/Pixeldish --background";
       serviceConfig = {
         RunAtLoad = true;
         KeepAlive.SuccessfulExit = false;

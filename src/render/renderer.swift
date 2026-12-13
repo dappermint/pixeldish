@@ -9,7 +9,7 @@ let kShapeNames = [
     "Contour", "Vortex", "Sweep", "Glitch", "Twill", "Belts", "Circuit",
     "Julia", "Kali", "Torus", "Kerr", "Binary", "Cygnus", "Pipes",
     "Drape", "Mercury", "Tyndall", "Corona", "Streamer", "Borealis",
-    "Pulsar", "Limelight", "Shutter", "Limb", "Luxfer", "Protodisk", "Magnetar", "Wake"
+    "Pulsar", "Limelight", "Shutter", "Limb", "Luxfer", "Protodisk", "Magnetar", "Wake", "Echo"
 ]
 let kDitherNames = [
     "Smooth", "Poster", "Bayer 4", "Bayer 8", "Noise",
@@ -142,14 +142,45 @@ final class DishRenderer: NSObject, MTKViewDelegate {
     // traced into `trace` once per change instead of every frame
     var trace: MTLTexture?
     var traceKey: [Float] = []
-    var start = Date()
-    var paused = false
+    var template: Uniforms?
+    private var phase = 0.0
+    private var lastTick = ProcessInfo.processInfo.systemUptime
+    var speed: Float? {
+        willSet { if newValue != speed { advanceClock() } }
+    }
+
+    var paused = false {
+        willSet { if newValue != paused { advanceClock() } }
+    }
+
     // PIXELDISH_PROBE reads the live drawable back for a few frames; used by
     // `just test-live` to prove the window path draws, since the display itself
     // cannot be screenshotted without screen-recording permission
     var probeFrames = 0
-    // the clock the live view draws at; stills use it too so they match the screen
-    var now: Float { paused ? 0 : Float(Date().timeIntervalSince(start)) * prefValue("speed") }
+    // Charge elapsed time at the old speed before a change. Rewinding restarts the particle simulation.
+    private func advanceClock() {
+        let tick = ProcessInfo.processInfo.systemUptime
+        if !paused { phase += (tick - lastTick) * Double(speed ?? prefValue("speed")) }
+        lastTick = tick
+    }
+
+    var now: Float {
+        advanceClock()
+        return Float(phase)
+    }
+
+    func resetClock(time: Float = 0) {
+        phase = Double(time)
+        lastTick = ProcessInfo.processInfo.systemUptime
+    }
+
+    func frameUniforms(w: Int, h: Int, time: Float) -> Uniforms {
+        guard var u = template else { return makeUniforms(w: w, h: h, time: time) }
+        u.view.x = Float(w)
+        u.view.y = Float(h)
+        u.misc.z = time
+        return u
+    }
 
     init?(shader path: String) {
         guard let dev = MTLCreateSystemDefaultDevice(),
@@ -285,32 +316,36 @@ final class DishRenderer: NSObject, MTKViewDelegate {
         return px
     }
 
-    func loadPhoto(_ url: URL) {
+    @discardableResult
+    func loadPhoto(_ url: URL) -> Bool {
         guard let ns = NSImage(contentsOf: url),
               let cg = ns.cgImage(forProposedRect: nil, context: nil, hints: nil)
-        else { return }
-        let w = 1_024, h = max(1, Int(Double(cg.height) / Double(cg.width) * 1_024.0))
+        else { return false }
+        // Tall photos would otherwise request an unbounded height at the usual 1024 px width.
+        let scale = min(1_024 / Double(cg.width), 2_048 / Double(cg.height))
+        let w = max(1, Int((Double(cg.width) * scale).rounded()))
+        let h = max(1, Int((Double(cg.height) * scale).rounded()))
         guard
             let ctx = CGContext(
                 data: nil, width: w, height: h, bitsPerComponent: 8,
                 bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
                 bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
             )
-        else { return }
+        else { return false }
         ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
-        guard let d = ctx.data else { return }
+        guard let d = ctx.data else { return false }
         let td = MTLTextureDescriptor.texture2DDescriptor(
             pixelFormat: .rgba8Unorm,
             width: w, height: h, mipmapped: false
         )
         td.usage = [.shaderRead]
-        guard let t = device.makeTexture(descriptor: td) else { return }
+        guard let t = device.makeTexture(descriptor: td) else { return false }
         t.replace(
             region: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0,
             withBytes: d, bytesPerRow: w * 4
         )
         photo = t
-        Pref.d.set(true, forKey: "isPhoto")
+        return true
     }
 
     func draw(in view: MTKView) {
@@ -321,7 +356,7 @@ final class DishRenderer: NSObject, MTKViewDelegate {
         rp.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1)
 
         let size = view.drawableSize
-        guard encode(cb, rp, makeUniforms(w: Int(size.width), h: Int(size.height), time: now)) else { return }
+        guard encode(cb, rp, frameUniforms(w: Int(size.width), h: Int(size.height), time: now)) else { return }
         if probeFrames > 0 {
             probeFrames -= 1
             cb.present(rt)

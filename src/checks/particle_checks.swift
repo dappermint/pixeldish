@@ -2,8 +2,33 @@ import Foundation
 import Metal
 import simd
 
+private func previewChecks(_ r: DishRenderer) -> [(String, Bool)] {
+    let look = comboUniforms(0, 3, w: 384, h: 216)
+    r.template = look
+    let frame = r.frameUniforms(w: 96, h: 128, time: 9)
+    r.template = nil
+    r.speed = 1
+    r.resetClock(time: 17)
+    r.speed = 0
+    let held = r.now
+    r.paused = true
+    r.speed = nil
+    let paused = r.now
+    r.resetClock()
+    let reset = r.now
+    r.paused = false
+    return [
+        (
+            "preview patches size and clock",
+            frame.view == SIMD4(96, 128, 1, 0) && frame.misc == SIMD4(2.1, 0, 9, 0.12)
+                && frame.look == look.look && frame.tune == look.tune
+        ),
+        ("speed and pause preserve the clock until reset", held >= 17 && paused == held && reset == 0)
+    ]
+}
+
 func particleChecks(_ r: DishRenderer) -> [(String, Bool)] {
-    var out: [(String, Bool)] = []
+    var out = previewChecks(r)
     let mono = paletteIndex("Mono") ?? 0
     for shape in kParticleShapes {
         let name = shapeName(shape).lowercased()
@@ -16,6 +41,20 @@ func particleChecks(_ r: DishRenderer) -> [(String, Bool)] {
         _ = r.render(u, w: 128, h: 96)
         let moved = r.render(later, w: 128, h: 96)
         out.append(("\(name) moves as the clock runs", moved != nil && moved != a))
+
+        let frame = r.particles.frame
+        var portrait = later
+        portrait.view.x = 96
+        portrait.view.y = 128
+        let resized = r.render(portrait, w: 96, h: 128)
+        out.append((
+            "\(name) resizes at equal pixel count without restarting",
+            resized != nil && r.particles.density?.width == 96 && r.particles.density?.height == 128
+                && r.particles.frame == frame
+        ))
+        later.shp.0.z = shape == kParticleShapes.first ? 4 : 160 // planet mass or loop count
+        let edited = r.render(later, w: 128, h: 96)
+        out.append(("\(name) responds to edits with the clock held", edited != nil && edited != moved))
     }
 
     // the same exposure on a small and a large display, a star at the centre of the

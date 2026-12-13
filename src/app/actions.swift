@@ -1,0 +1,174 @@
+import AppKit
+import UniformTypeIdentifiers
+
+extension AppDelegate {
+    func mirrorMain() {
+        guard let look = assignments.look(for: mainID, main: mainID) else {
+            model?.message = "Set a wallpaper on the main display first."
+            return
+        }
+        model?.stageMirror(look)
+    }
+
+    @objc func setWallpaper() {
+        guard let model, displays.contains(where: { $0.id == model.selectedID }) else { return }
+        let id = model.selectedID
+        if model.mirrorOnApply, id == mainID || assignments.look(for: mainID, main: mainID) != model.draft {
+            model.message = "The main display changed. Choose your display again."
+            return
+        }
+        if !model.mirrorOnApply, assignments.look(for: id, main: mainID) == model.draft {
+            model.message = "This wallpaper is already set."
+            return
+        }
+        let look = model.mirrorOnApply ? nil : model.draft
+        if let photo = look?.photo, NSImage(contentsOf: photo)?.isValid != true {
+            model.message = "The photo is unavailable. Choose the file again."
+            return
+        }
+        do {
+            try assignments.set(look, for: id, main: mainID)
+        } catch {
+            model.message = "Couldn’t keep a copy of this photo. \(error.localizedDescription)"
+            return
+        }
+        commitWallpapers(mainChanged: id == mainID)
+        selectDisplay(id)
+        model.message = lastError ?? "Wallpaper set."
+    }
+
+    func commitWallpapers(mainChanged: Bool) {
+        lastError = nil
+        status?.button?.toolTip = "Pixeldish"
+        if mainChanged, let look = assignments.look(for: mainID, main: mainID), look.photo == nil {
+            assignments.useGlobal(look, for: mainID)
+            Config.setPattern(look.pattern)
+            Config.save()
+            if let error = Config.lastError { report(error) }
+        }
+        updateDisplays()
+    }
+
+    @objc func saveLook() {
+        guard let look = model?.draft, look.photo == nil else { return }
+        let saved = savedLooks()
+        guard !saved.contains(where: { $0["id"] as? String == look.id }) else {
+            model?.message = "This look is already saved."
+            return
+        }
+        var pattern = withID(look.pattern)
+        if pattern["name"] == nil { pattern["name"] = "\(look.palette) \(look.shape)" }
+        storeLooks([pattern] + saved)
+        Config.save()
+        model?.message = Config.lastError ?? "Look saved."
+    }
+
+    func deleteSaved(_ id: String) {
+        guard !Config.managedIDs.contains(id) else { return }
+        storeLooks(savedLooks().filter { $0["id"] as? String != id })
+        Config.save()
+        model?.message = Config.lastError
+    }
+
+    func renameSaved(_ id: String, to name: String) {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        var saved = savedLooks()
+        guard !name.isEmpty, !Config.managedIDs.contains(id),
+              let index = saved.firstIndex(where: { $0["id"] as? String == id })
+        else { return }
+        saved[index]["name"] = name
+        storeLooks(saved)
+        Config.save()
+        model?.message = Config.lastError
+    }
+
+    @objc func copyPattern() {
+        guard let draft = model?.draft, draft.photo == nil else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(KYAML.emit(withID(draft.pattern), line: true), forType: .string)
+    }
+
+    @objc func pastePattern() {
+        guard let s = NSPasteboard.general.string(forType: .string),
+              let value = try? KYAML.parse(s.trimmingCharacters(in: .whitespacesAndNewlines)),
+              let pattern = Config.resolve(value, savedLooks())
+        else {
+            model?.message = "Copy a Pixeldish pattern or saved look ID first."
+            return
+        }
+        model?.replaceDraft(WallpaperLook(pattern), action: "Paste Pattern")
+    }
+
+    @objc func pickPhoto() { chooseImage(palette: false) }
+    func pickPalettePhoto() { chooseImage(palette: true) }
+
+    private func chooseImage(palette: Bool) {
+        guard let editor, let model else { return }
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.image]
+        panel.beginSheetModal(for: editor) { result in
+            guard result == .OK, let url = panel.url else { return }
+            guard let image = NSImage(contentsOf: url),
+                  let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil)
+            else {
+                model.message = "Couldn’t read this photo. Choose a different image."
+                return
+            }
+            if palette {
+                guard let colors = PhotoPalette.generate(from: cg) else {
+                    model.message = "Couldn’t extract a palette from this photo."
+                    return
+                }
+                model.set("custom", colors.map(hexString), label: "Palette")
+            } else {
+                model.replaceDraft(WallpaperLook(pattern: model.draft.pattern, photo: url), action: "Use Photo")
+            }
+        }
+    }
+
+    @objc func exportPNG() { exportStill(save: true) }
+
+    func exportStill(save: Bool) {
+        guard let editor, let model,
+              let screen = NSScreen.screens.first(where: { $0.displayID == model.selectedID })
+        else { return }
+        let w = Int(screen.frame.width * screen.backingScaleFactor)
+        let h = Int(screen.frame.height * screen.backingScaleFactor)
+        let time = model.preview?.now ?? 0
+        let draft = model.draft
+        let render = { (url: URL) in
+            let uniforms = draft.uniforms(w: w, h: h, time: time)
+            DispatchQueue.global(qos: .userInitiated).async {
+                let ok = writeStill(uniforms, photo: draft.photo, to: url)
+                DispatchQueue.main.async {
+                    if !ok {
+                        model.message = "Couldn’t export this frame. Check the source and destination."
+                    } else if !save {
+                        NSWorkspace.shared.open(url)
+                    }
+                }
+            }
+        }
+        if save {
+            let panel = NSSavePanel()
+            panel.allowedContentTypes = [.png]
+            panel.nameFieldStringValue = "Pixeldish.png"
+            panel.beginSheetModal(for: editor) { result in
+                if result == .OK, let url = panel.url { render(url) }
+            }
+        } else {
+            render(FileManager.default.temporaryDirectory.appending(path: "pixeldish-still.png"))
+        }
+    }
+}
+
+// An export has its own render target and cannot advance the running simulation.
+func writeStill(_ uniforms: Uniforms, photo: URL?, to url: URL) -> Bool {
+    let w = Int(uniforms.view.x), h = Int(uniforms.view.y)
+    guard w > 0, h > 0, let renderer = DishRenderer(shader: kShaderPath) else { return false }
+    if let photo, !renderer.loadPhoto(photo) { return false }
+    guard let pixels = renderer.render(uniforms, w: w, h: h),
+          let image = cgImage(pixels, w: w, h: h)
+    else { return false }
+    return writePNG(image, to: url)
+}

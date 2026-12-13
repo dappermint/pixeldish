@@ -61,9 +61,15 @@ let kShapeParams: [String: [ShapeParam]] = [
         ShapeParam(key: "viscosity", label: "Viscosity", range: 0.75 ... 3, def: 1, advanced: true),
         ShapeParam(key: "gravity", label: "Gravity", range: 0 ... 2, def: 1.5),
         ShapeParam(key: "outflow", label: "Companion jets", range: 0 ... 2, def: 0, advanced: true)
+    ],
+    "Echo": [
+        ShapeParam(key: "period", label: "Pulse period", range: 12 ... 60, def: 30),
+        ShapeParam(key: "width", label: "Pulse width", range: 0.25 ... 2, def: 1),
+        ShapeParam(key: "depth", label: "Dust depth", range: 0 ... 2, def: 1),
+        ShapeParam(key: "density", label: "Dust density", range: 0.15 ... 2.5, def: 1)
     ]
 ]
 
-func shapeName(_ i: Int) -> String { kShapeNames[min(max(i, 0), kShapeNames.count - 1)] }
+func shapeName(_ i: Int) -> String { kShapeNames.indices.contains(i) ? kShapeNames[i] : kShapeNames[0] }
 func shapeParams(_ shape: Int) -> [ShapeParam] { kShapeParams[shapeName(shape)] ?? [] }
 func paramKey(_ shape: Int, _ p: ShapeParam) -> String { "\(shapeName(shape).lowercased()).\(p.key)" }

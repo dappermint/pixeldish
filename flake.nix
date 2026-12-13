@@ -74,7 +74,7 @@
           buildPhase = ''
             export HOME=$TMPDIR PATH=$PATH:/usr/bin
             export METAL=$(echo /var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-*/Metal.xctoolchain/usr/bin/metal)
-            just icon build
+            just build
           '';
           doCheck = true;
           checkPhase = "build/Pixeldish.app/Contents/MacOS/Pixeldish --selftest";
