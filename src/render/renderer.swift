@@ -9,7 +9,7 @@ let kShapeNames = [
     "Contour", "Vortex", "Sweep", "Glitch", "Twill", "Belts", "Circuit",
     "Julia", "Kali", "Torus", "Kerr", "Binary", "Cygnus", "Pipes",
     "Drape", "Mercury", "Tyndall", "Corona", "Streamer", "Borealis",
-    "Pulsar", "Limelight", "Shutter", "Limb", "Luxfer", "Protodisk", "Magnetar", "Wake", "Echo"
+    "Pulsar", "Limelight", "Shutter", "Limb", "Luxfer", "Protodisk", "Magnetar", "Wake", "Echo", "Crust"
 ]
 let kDitherNames = [
     "Smooth", "Poster", "Bayer 4", "Bayer 8", "Noise",
@@ -139,6 +139,7 @@ final class DishRenderer: NSObject, MTKViewDelegate {
     let pipes: PipeDrawer
     let wake: WakeDrawer
     let particles: ParticleDrawer
+    let crust: CrustVolume
     let echo: EchoCache
     let field: WallpaperField
     private(set) var lastFrame: Uniforms?
@@ -219,6 +220,7 @@ final class DishRenderer: NSObject, MTKViewDelegate {
         pipes = pw
         self.wake = wake
         particles = pa
+        crust = CrustVolume(device: dev, shader: path)
         echo = EchoCache(device: dev, library: lib)
         field = WallpaperField(library: lib)
         super.init()
@@ -288,11 +290,13 @@ final class DishRenderer: NSObject, MTKViewDelegate {
     }
 
     func encode(_ cb: MTLCommandBuffer, _ rp: MTLRenderPassDescriptor, _ u: Uniforms) -> Bool {
-        let sample = field.sampleSize(u)
+        var frame = u
+        guard crust.prepare(&frame) else { return false }
+        let sample = field.sampleSize(frame)
         retrace(cb, sample)
         echo.prepare(cb, sample)
-        guard field.encode(cb, sample, trace: trace, wake: wake, echo: echo),
-              shade(cb, rp, u, density: particles.density, pxPerUnit: particles.pxPerUnit, coarse: field.texture)
+        guard field.encode(cb, sample, renderer: self),
+              shade(cb, rp, frame, density: particles.density, pxPerUnit: particles.pxPerUnit, coarse: field.texture)
         else { return false }
         lastFrame = u
         return true
@@ -315,6 +319,7 @@ final class DishRenderer: NSObject, MTKViewDelegate {
         enc.setFragmentTexture(wake.plasma ?? density ?? trace, index: 2)
         enc.setFragmentTexture(wake.filaments, index: 3)
         echo.bind(enc)
+        enc.setFragmentTexture(crust.texture, index: 5)
         enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         enc.endEncoding()
         return true

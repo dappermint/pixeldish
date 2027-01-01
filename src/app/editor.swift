@@ -122,10 +122,14 @@ struct EditorView: View {
         let params = kShapeParams[model.draft.shape] ?? []
         if !photo, !params.isEmpty {
             Section(model.draft.shape) {
-                parameterSliders(params.filter { !$0.advanced })
+                parameterControls(params.filter { !$0.advanced })
                 let advanced = params.filter(\.advanced)
                 if !advanced.isEmpty {
-                    DisclosureGroup("Advanced") { parameterSliders(advanced) }
+                    DisclosureGroup("Advanced") { parameterControls(advanced) }
+                }
+                if model.draft.shape == "Crust" {
+                    Text("The view scans calculated neutron and proton densities. Set Depth to 0 fm for one slice.")
+                        .font(.callout).foregroundStyle(.secondary)
                 }
             }
         }
@@ -245,13 +249,20 @@ private extension EditorView {
         }
     }
 
-    func parameterSliders(_ params: [ShapeParam]) -> some View {
+    func parameterControls(_ params: [ShapeParam]) -> some View {
         ForEach(params, id: \.key) { p in
             let values = binding("params", [String: Double](), p.label)
-            slider(p.label, Binding(
+            let value = Binding(
                 get: { values.wrappedValue[p.key] ?? p.def },
                 set: { values.wrappedValue[p.key] = $0 }
-            ), p.range)
+            )
+            if let choices = p.choices {
+                Picker(p.label, selection: value) {
+                    ForEach(choices.indices, id: \.self) { i in Text(choices[i]).tag(Double(i)) }
+                }
+            } else {
+                slider(p.label, value, p.range)
+            }
         }
     }
 

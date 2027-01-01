@@ -44,7 +44,7 @@ extension WallpaperLook {
     }
 
     var supportsWarp: Bool {
-        photo == nil && !["Pipes", "Wake", "Protodisk", "Magnetar"].contains(shape)
+        photo == nil && !["Pipes", "Wake", "Protodisk", "Magnetar", "Crust"].contains(shape)
     }
 }
 

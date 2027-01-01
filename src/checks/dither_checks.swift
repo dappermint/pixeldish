@@ -95,7 +95,7 @@ private func scaledFieldChecks(_ r: DishRenderer) -> [(String, Bool)] {
     }
     guard ready else { return [("scaled wallpaper pipeline is ready", false)] }
     var checks = [(String, Bool)]()
-    for name in ["Drift", "Kerr", "Cygnus", "Echo", "Wake"] {
+    for name in ["Drift", "Kerr", "Cygnus", "Echo", "Wake", "Crust"] {
         guard let shape = kShapeNames.firstIndex(of: name) else { return [(name, false)] }
         var u = comboUniforms(shape, 5, w: w, h: h)
         u.look.w = 2

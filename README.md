@@ -47,7 +47,7 @@
 </table>
 
 Click a name above, copy the recipe and press **⇧⌘V** in Pixeldish to try it.
-Your Mac draws the animation live with Metal. Pick from 35 generators, or
+Your Mac draws the animation live with Metal. Pick from 36 generators, or
 turn a favourite photo into a dithered still.
 
 ## Install

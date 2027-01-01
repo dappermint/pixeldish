@@ -4,7 +4,7 @@
 
 Choose **Edit → Copy Pattern** (⇧⌘C) and send the line to a friend. They
 can press **⇧⌘V** in Pixeldish to preview it. Here are
-[four recipes to try](guide.md#try-the-four-wallpapers).
+[five recipes to try](guide.md#try-the-wallpapers).
 
 The recipe includes the generator, colours, controls and seed. The seed
 puts the stars and clouds back in the same places. To catch a particular
@@ -53,6 +53,11 @@ Omitted controls use their defaults. The [parameter list](../src/render/shape_pa
 gives the key and range for each slider. For example, Echo’s **Pulse width**
 is `params.width`. For a custom palette, set `palette` to `"Custom"` and
 put five `"#rrggbb"` strings in `custom`.
+
+For [Crust](crust.md), `params.sample` selects one of five grids, numbered
+0 to 4. The default is 1 (rods). `params.field` chooses total density (0),
+neutrons (1) or protons (2). Both keys take whole numbers. `tilt` and
+`azimuth` are in degrees and `depth` is in femtometres.
 
 ### Check a file
 
@@ -125,7 +130,7 @@ a managed entry reveals any local version it had hidden.
 
 ## Generator and colour reference
 
-Pixeldish has 35 generators, 13 dithers and 20 built-in palettes. Custom
+Pixeldish has 36 generators, 13 dithers and 20 built-in palettes. Custom
 colours are sorted from dark to light. Reducing **Colours** still uses
 the full range from the darkest to the lightest.
 
@@ -135,7 +140,7 @@ the full range from the darkest to the lightest.
 **Generators** — Drift, Shepard, Sines, Fringe, Curtain, Voronoi, Contour,
 Vortex, Sweep, Glitch, Twill, Belts, Circuit, Julia, Kali, Torus, Kerr,
 Binary, Cygnus, Pipes, Drape, Mercury, Tyndall, Corona, Streamer, Borealis,
-Pulsar, Limelight, Shutter, Limb, Luxfer, Protodisk, Magnetar, Wake and Echo.
+Pulsar, Limelight, Shutter, Limb, Luxfer, Protodisk, Magnetar, Wake, Echo and Crust.
 
 **Dithers** — Smooth, Poster, Bayer 4, Bayer 8, Noise, Halftone, Lines,
 Diamond, ASCII, Benday, Bayer 2, Bayer 16 and R2.

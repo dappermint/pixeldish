@@ -15,9 +15,8 @@ func normalizePattern(_ d: [String: Any]) -> [String: Any] {
         let n = (v as? NSNumber)?.doubleValue ?? (v as? String).flatMap(Double.init)
         return n?.isFinite == true ? n : nil
     }
-    func clamp(_ x: Double, _ r: ClosedRange<Double>) -> Double {
-        (min(max(x, r.lowerBound), r.upperBound) * 10_000).rounded() / 10_000
-    }
+    func rounded(_ x: Double) -> Double { (x * 10_000).rounded() / 10_000 }
+    func clamp(_ x: Double, _ r: ClosedRange<Double>) -> Double { rounded(min(max(x, r.lowerBound), r.upperBound)) }
     let shape = pick(d["shape"], kShapeNames, 0)
     let palettes = kPalettes.map(\.0) + (kPalettes.last?.0 == "Custom" ? [] : ["Custom"])
     var p: [String: Any] = [
@@ -34,8 +33,9 @@ func normalizePattern(_ d: [String: Any]) -> [String: Any] {
     let given = d["params"] as? [String: Any] ?? [:]
     let ps = shapeParams(shape)
     if !ps.isEmpty {
-        p["params"] = Dictionary(uniqueKeysWithValues: ps
-            .map { ($0.key, clamp(num(given[$0.key]) ?? $0.def, $0.range)) })
+        p["params"] = Dictionary(uniqueKeysWithValues: ps.map { param in
+            (param.key, rounded(param.resolved(num(given[param.key]) ?? param.def)))
+        })
     }
     // a Custom palette travels with its colours, or it means something else on every machine
     if p["palette"] as? String == "Custom" {
@@ -316,8 +316,7 @@ struct ConfigFiles {
     var changed: Bool { fileStamps != stamps }
 }
 
-// --check: what nix runs on the config it generates, so a typo fails the build
-// instead of silently falling back to a default
+// --check lets Nix catch a typo before Pixeldish falls back to a default.
 func patternProblems(_ d: [String: Any]) -> [String] {
     let known = Set(KYAML.order + ["paletteName"]).subtracting(["settings", "pattern", "saved"])
     var out = d.keys.filter { !known.contains($0) }.map { "unknown key \($0)" }
@@ -355,7 +354,9 @@ func patternProblems(_ d: [String: Any]) -> [String] {
             out.append("\(d["shape"] ?? "?") has no param \(key)")
             continue
         }
-        if !validNumber(value, in: p.range) { out.append("\(key) \(value) outside \(p.range)") }
+        if !validNumber(value, in: p.range, integer: p.choices != nil) {
+            out.append("\(key) requires \(p.choices == nil ? "a number" : "an integer") in \(p.range)")
+        }
     }
     return out
 }

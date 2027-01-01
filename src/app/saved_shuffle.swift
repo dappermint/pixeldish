@@ -41,7 +41,7 @@ extension AppDelegate {
         pattern["name"] = nil
         pattern["shape"] = kShapeNames[shape]
         pattern["params"] = Dictionary(uniqueKeysWithValues: shapeParams(shape).map {
-            ($0.key, Double.random(in: $0.range))
+            ($0.key, $0.randomValue())
         })
         pattern["dither"] = kDitherNames.randomElement()
         pattern["palette"] = kPalettes.randomElement()?.0

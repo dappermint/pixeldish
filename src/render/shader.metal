@@ -760,6 +760,7 @@ static float particleField(texture2d<float> dens, float2 uv, float2 res, bool ma
 
 #include "wake.metal"
 #include "echo.metal"
+#include "crust.metal"
 
 // ---------------------------------------------------------------- shapes
 
@@ -1396,10 +1397,11 @@ fragment float4 ktrace(float4 pos [[position]], constant Uniforms &u [[buffer(0)
 }
 
 static float generatorField(float2 pos, constant Uniforms &u, texture2d<float> trace,
-                            texture2d<float> filaments, texture2d<half> clouds) {
+                            texture2d<float> filaments, texture2d<half> clouds, texture3d<float> crust) {
     int shape = int(u.look.x);
     if (shape == 33) return wakeField(trace, filaments, pos, u);
     if (shape == 34) return echoField(pos, u, clouds);
+    if (shape == 35) return crustField(pos, u, crust);
     float2 kt = shape == 16 ? trace.read(uint2(pos)).xy : 0.0;
     return fieldOf(shape, screenUV(pos, u), u.misc.x, u.tune.x, u.misc.z, u.shp[0], u.shp[1], kt);
 }
@@ -1407,8 +1409,8 @@ static float generatorField(float2 pos, constant Uniforms &u, texture2d<float> t
 // Optional low-resolution wallpaper pass. Keep colour, grain and dither at display resolution.
 fragment float coarseField(float4 pos [[position]], constant Uniforms &u [[buffer(0)]],
                            texture2d<float> trace [[texture(1)]], texture2d<float> filaments [[texture(2)]],
-                           texture2d<half> clouds [[texture(3)]]) {
-    return generatorField(pos.xy, u, trace, filaments, clouds);
+                           texture2d<half> clouds [[texture(3)]], texture3d<float> crust [[texture(5)]]) {
+    return generatorField(pos.xy, u, trace, filaments, clouds, crust);
 }
 
 fragment float4 fmain(float4 pos [[position]],
@@ -1417,7 +1419,7 @@ fragment float4 fmain(float4 pos [[position]],
                       texture2d<float> atlas [[texture(1)]],
                       texture2d<float> trace [[texture(2)]],
                       texture2d<float> filaments [[texture(3)]],
-                      texture2d<half> clouds [[texture(4)]])
+                      texture2d<half> clouds [[texture(4)]], texture3d<float> crust [[texture(5)]])
 {
     constexpr sampler smp(filter::linear, address::clamp_to_edge);
     float2 res = u.view.xy;
@@ -1437,7 +1439,7 @@ fragment float4 fmain(float4 pos [[position]],
         } else if (shape == 31 || shape == 32) {
             field = particleField(trace, uv, res, shape == 32, u.shp[1].w);
         } else {
-            field = generatorField(uv, u, trace, filaments, clouds);
+            field = generatorField(uv, u, trace, filaments, clouds, crust);
         }
     }
     // contrast, then spread: several shapes only reach the middle of the range

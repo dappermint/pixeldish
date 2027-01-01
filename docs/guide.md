@@ -2,11 +2,11 @@
 
 # Make a wallpaper
 
-[Recipes](#try-the-four-wallpapers) · [Library](#keep-a-pattern) ·
+[Recipes](#try-the-wallpapers) · [Library](#keep-a-pattern) ·
 [Displays](#set-up-a-second-display) · [Shuffle](#shuffle-or-go-back) ·
 [Photos](#use-a-photo) · [Shortcuts](#keyboard-shortcuts)
 
-Click **New Pattern** (⌘N) above the sidebar to browse the 35 generators.
+Click **New Pattern** (⌘N) above the sidebar to browse the 36 generators.
 Try typing “Echo” and pressing Return. To start from a pattern you’ve
 already saved, pick it in **Library**.
 
@@ -14,7 +14,7 @@ If you have several screens, click **Displays** (⇧⌘D) to choose one.
 As you change the controls, watch the preview above them. Your edits
 stay there until you click **Set Wallpaper**.
 
-## Try the four wallpapers
+## Try the wallpapers
 
 Copy a recipe below and press **⇧⌘V** in Pixeldish (**Edit → Paste Pattern**).
 Click **Revert** to get back to the current wallpaper.
@@ -68,6 +68,21 @@ to see more flashes, or reduce **Loops** to follow individual arcs.
 
 **Obliquity** tilts the magnetic field relative to the star’s spin.
 **Inclination** changes where you’re watching from.
+
+### Crust
+
+Look through the inner crust of a neutron star. Watch the knots along one
+rod. The view moves through a fixed [3D calculation](crust.md) of neutron
+and proton densities.
+
+```yaml
+{shape: "Crust", palette: "Dracula", dither: "Bayer 4", pixelSize: 1, seed: 2.1, grain: 0, vignette: 0.2}
+```
+
+Set **Depth** to 0 fm for a flat slice. Turn **Tilt** from 0° to 90° to
+go from looking down the rods to looking across them. Under **Advanced**,
+switch **Density field** to **Protons** to pick out the clusters. Compare
+**Slabs** and **Alternate state** for two solutions at the same mean density.
 
 ## Keep a pattern
 

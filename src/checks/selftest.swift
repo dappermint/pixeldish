@@ -17,6 +17,7 @@ func runSelftest() -> Bool {
     check("atlas builds", r?.atlas != nil)
     if Bundle.main.bundlePath.hasSuffix(".app") {
         check("dish icons packaged", dishIconChecks())
+        check("Crust data bundled with both app and saver", crustResourcesMatch())
         check("screen saver bundled", Bundle.main.url(forResource: "Pixeldish", withExtension: "saver") != nil)
     }
     // render every shape x dither offscreen and prove the pixels actually vary;
@@ -41,12 +42,12 @@ func runSelftest() -> Bool {
         check("kerr retraces when a knob moves", warm != nil && warm == cold)
     }
 
-    check("shape names", kShapeNames.count == 35)
+    check("shape names", kShapeNames.count == 36)
     if let r {
         for (name, ok) in kerrChecks(r.device) + pipesChecks(r) + particleChecks(r) + wakeChecks(r) + echoChecks(r) {
             check(name, ok)
         }
-        for (name, ok) in ditherChecks(r) + blackHoleChecks(r) + stillChecks(r) {
+        for (name, ok) in ditherChecks(r) + blackHoleChecks(r) + stillChecks(r) + crustChecks(r) {
             check(name, ok)
         }
     }

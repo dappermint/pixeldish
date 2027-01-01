@@ -25,7 +25,7 @@ func draftChecks() -> [(String, Bool)] {
     model.load(WallpaperLook(pattern: [:], photo: photo), displayID: "second")
     let cleared = !model.isDirty && !model.undoManager.canUndo && !model.undoManager.canRedo
     model.set("invert", true, label: "Invert")
-    return mirrorDraftChecks() + newPatternChecks() + disconnectChecks() + scheduleChecks() + [
+    return mirrorDraftChecks() + newPatternChecks() + disconnectChecks() + scheduleChecks() + crustDraftChecks() + [
         ("one undo reverses a whole slider drag", reversed && redone),
         ("changing shapes clears previous shape parameters", inclination == 75),
         ("custom colours survive switching between palettes", restored),
@@ -114,6 +114,37 @@ private func disconnectChecks() -> [(String, Bool)] {
     ]
 }
 
+private func crustDraftChecks() -> [(String, Bool)] {
+    let defaults = WallpaperLook(["shape": "Crust"]).thumbnailUniforms().shp
+    let choices = (kShapeParams["Crust"] ?? []).filter { $0.choices != nil }
+    let valid = CrustSample.allCases.allSatisfy { sample in
+        (0 ... 2).allSatisfy { field in
+            let params = ["sample": sample.rawValue, "depth": 0, "field": field]
+            let look = WallpaperLook(["shape": "Crust", "params": params])
+            guard let saved = try? KYAML.parse(KYAML.emit(look.pattern)) as? [String: Any],
+                  patternProblems(saved).isEmpty
+            else { return false }
+            let restored = WallpaperLook(saved)
+            let knobs = restored.thumbnailUniforms().shp
+            return look == restored && knobs.0.x == Float(sample.rawValue)
+                && knobs.0.w == 0 && knobs.1.x == Float(field)
+        }
+    }
+    let discrete = choices.allSatisfy { p in
+        let value = p.randomValue()
+        let fractional: [String: Any] = ["shape": "Crust", "params": [p.key: 0.6]]
+        let canonical = normalizePattern(fractional)["params"] as? [String: Double]
+        return p.range.contains(value) && value == value.rounded() && canonical?[p.key] == 1 &&
+            !patternProblems(fractional).isEmpty &&
+            !patternProblems(["shape": "Crust", "params": [p.key: p.range.upperBound + 1]]).isEmpty
+    }
+    return [
+        ("Crust defaults to the total density", defaults.0 == SIMD4(1, 61, 22, 18) && defaults.1.x == 0),
+        ("Crust samples and density fields round-trip through KYAML", valid),
+        ("Crust picks whole indices and rejects invalid choices", choices.count == 2 && discrete)
+    ]
+}
+
 private func scheduleChecks() -> [(String, Bool)] {
     let photo = WallpaperLook(pattern: [:], photo: URL(fileURLWithPath: "/tmp/example"))
     let still = WallpaperLook(["shape": "Pipes", "params": ["speed": 0]])
@@ -136,7 +167,8 @@ private func scheduleChecks() -> [(String, Bool)] {
                     "Pipes",
                     "Protodisk",
                     "Magnetar",
-                    "Wake"
+                    "Wake",
+                    "Crust"
                 ]
         ),
         (

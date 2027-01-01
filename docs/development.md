@@ -75,6 +75,7 @@ for slider names and ranges.
 
 | Generator | Where to look |
 | --- | --- |
+| Crust | [Physics and data checks](crust.md), [volume loader](../src/render/crust.swift) and [section shader](../src/render/crust.metal) |
 | Echo | [Light travel time and dust layers](../src/render/echo.metal) |
 | Wake | [Stellar wind simulation](../src/render/wake.metal) and [Swift driver](../src/render/wake.swift) |
 | Protodisk and Magnetar | [Particle simulation](../src/render/particles.swift) and [Metal passes](../src/render/shader.metal) |

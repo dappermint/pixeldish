@@ -19,6 +19,17 @@ in the original tag. Third-party material retains its own terms.
 
 Third-party notices
 
+The Crust generator uses neutron and proton densities from “Large-scale
+quantum simulations of nuclear pasta in neutron stars” (v1.0) by Nikolai
+Shchechilin, Wouter Ryssens, Nicolas Chamel and Stephane Goriely (2026).
+https://doi.org/10.5281/zenodo.23049809
+
+The dataset is licensed under Creative Commons Attribution 4.0 International
+(https://creativecommons.org/licenses/by/4.0/). Pixeldish selected five
+configurations, extracted two density fields, quantised them to 16 bits
+each and renders sections with false colour and optional relief shading.
+The data retain their original licence.
+
 The Utah teapot data in the Pipes generator carries the following notice
 from Silicon Graphics, Inc.
 

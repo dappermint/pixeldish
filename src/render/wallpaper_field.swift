@@ -59,22 +59,22 @@ final class WallpaperField {
         return sample
     }
 
-    func encode(
-        _ cb: MTLCommandBuffer, _ sample: Uniforms, trace: MTLTexture?, wake: WakeDrawer, echo: EchoCache
-    ) -> Bool {
+    func encode(_ cb: MTLCommandBuffer, _ sample: Uniforms, renderer: DishRenderer) -> Bool {
         guard let texture else { return true }
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = texture
         pass.colorAttachments[0].loadAction = .dontCare
         pass.colorAttachments[0].storeAction = .store
         guard let pipeline, let enc = cb.makeRenderCommandEncoder(descriptor: pass) else { return false }
+        let wake = renderer.wake
         var u = sample
         if wake.plasma != nil { u.shp.1.w = wake.time }
         enc.setRenderPipelineState(pipeline)
         enc.setFragmentBytes(&u, length: MemoryLayout<Uniforms>.stride, index: 0)
-        enc.setFragmentTexture(wake.plasma ?? trace, index: 1)
+        enc.setFragmentTexture(wake.plasma ?? renderer.trace, index: 1)
         enc.setFragmentTexture(wake.filaments, index: 2)
-        enc.setFragmentTexture(echo.clouds, index: 3)
+        enc.setFragmentTexture(renderer.echo.clouds, index: 3)
+        enc.setFragmentTexture(renderer.crust.texture, index: 5)
         enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         enc.endEncoding()
         return true

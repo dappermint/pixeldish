@@ -10,6 +10,7 @@ METAL    := env("METAL", "/usr/bin/xcrun metal")
 # needs Xcode's Metal Toolchain, the Command Line Tools have no metal compiler
 shader:
     mkdir -p build
+    cp -R src/render/Crust build/
     {{METAL}} -mmacosx-version-min={{MIN_MACOS}} -o build/shader.metallib src/render/shader.metal
 
 build: shader icon
@@ -17,7 +18,7 @@ build: shader icon
     set -euo pipefail
     mkdir -p "{{APP}}/Contents/MacOS" "{{APP}}/Contents/Resources"
     {{SWIFTC}} -O -o "{{BIN}}" $(find src -name "*.swift")
-    cp build/shader.metallib LICENSE NOTICE "{{APP}}/Contents/Resources/"
+    cp -R build/Crust build/shader.metallib LICENSE NOTICE "{{APP}}/Contents/Resources/"
     cp Info.plist "{{APP}}/Contents/"
     cp build/AppIcon.icns tools/DishTemplate*.png "{{APP}}/Contents/Resources/"
     # the screen saver ships inside the app, which installs it on launch; signed
@@ -26,7 +27,7 @@ build: shader icon
     rm -rf "$SAVER" && mkdir -p "$SAVER/Contents/MacOS" "$SAVER/Contents/Resources"
     {{SWIFTC}} -O -emit-library -module-name PixeldishSaver -o "$SAVER/Contents/MacOS/PixeldishSaver" \
         saver/view.swift src/app/prefs.swift $(find src/render -name "*.swift")
-    cp build/shader.metallib LICENSE NOTICE "$SAVER/Contents/Resources/"
+    cp -R build/Crust build/shader.metallib LICENSE NOTICE "$SAVER/Contents/Resources/"
     cp saver/Info.plist "$SAVER/Contents/"
     codesign -s - -f "$SAVER"
     codesign -s - -f "{{APP}}"
