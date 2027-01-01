@@ -48,11 +48,12 @@
 
 Click a name above, copy the recipe and press **⇧⌘V** in Pixeldish to try it.
 Your Mac draws the animation live with Metal. Pick from 36 generators, or
-turn a favourite photo into a dithered still.
+turn a favourite photo into a dithered still. Try [Crust](docs/guide.md#crust)
+to scan through a 3D model of matter inside a neutron star.
 
 ## Install
 
-Pixeldish 1.0 requires **Apple silicon and macOS Tahoe 26 or later**.
+Pixeldish 1.0.1 requires **Apple silicon and macOS Tahoe 26 or later**.
 On an Apple silicon Mac running Sonoma or Sequoia, use
 [version 0.9.9](https://github.com/dappermint/pixeldish/releases/tag/v0.9.9).
 
@@ -98,7 +99,9 @@ You can turn it on in System Settings.
 ## Licence
 
 Pixeldish is licensed under the [GNU General Public License, version 3 only](LICENSE)
-(`GPL-3.0-only`). See [NOTICE](NOTICE) for copyright and third-party credits.
+(`GPL-3.0-only`). The [Crust data](docs/crust.md) are licensed under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See [NOTICE](NOTICE)
+for copyright and third-party credits.
 
 For releases **0.2.0 through 0.9.9**, you can choose [GPLv3 only](LICENSE)
 or the [original MIT licence](https://github.com/dappermint/pixeldish/blob/v0.9.9/LICENSE).

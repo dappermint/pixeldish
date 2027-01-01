@@ -1,6 +1,6 @@
 APP_NAME := "Pixeldish"
 BUNDLE   := "lgbt.dappy.pixeldish"
-VERSION  := "1.0.0"
+VERSION  := "1.0.1"
 APP      := "build/Pixeldish.app"
 BIN      := APP / "Contents/MacOS/Pixeldish"
 MIN_MACOS := `/usr/bin/plutil -extract LSMinimumSystemVersion raw -o - Info.plist`
