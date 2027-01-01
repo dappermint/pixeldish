@@ -7,6 +7,7 @@ struct SettingsView: View {
     @AppStorage("animate") private var animate = true
     @AppStorage("hyper") private var hyper = false
     @AppStorage("fps") private var fps = 60.0
+    @AppStorage("scaleWallpaperDetail") private var scaleDetail = false
     @AppStorage("autoShuffle") private var autoShuffle = false
     @AppStorage("shuffleSavedOnly") private var savedOnly = false
     @ViewState private var login = SMAppService.mainApp.status
@@ -26,6 +27,8 @@ struct SettingsView: View {
             }
             Section("Wallpaper") {
                 Toggle("Animate Wallpapers", isOn: $animate)
+                Toggle("Scale Detail with Pixel Size", isOn: $scaleDetail)
+                    .help("Larger pixels soften wallpaper detail to save GPU time. Exports stay full resolution.")
                 Toggle("Use Maximum Refresh Rate", isOn: $hyper)
                     .help("Draw at the display’s highest refresh rate. This uses more power.")
                     .disabled(!animate)
@@ -49,7 +52,7 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 460, height: 500)
+        .frame(width: 460, height: 540)
         .onChange(of: [animate, hyper, autoShuffle, savedOnly]) { _, _ in
             Config.save()
             error = Config.lastError

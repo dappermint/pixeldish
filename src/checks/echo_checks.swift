@@ -47,8 +47,48 @@ func echoChecks(_ r: DishRenderer) -> [(String, Bool)] {
     u.misc.x += 1
     let reseeded = frame(15)
     checks.append(("echo seed changes the dust", !reseeded.isEmpty && reseeded != half))
+    checks.append(("echo skips the cache for small previews", r.echo.clouds == nil))
     u.look.x = Float(kShapeNames.count)
     let unknown = frame(15), stats = redStats(unknown)
     checks.append(("unknown shape does not render Kali", !unknown.isEmpty && stats.lo == stats.hi))
-    return checks
+    return checks + echoCacheChecks(r, shape: shape)
+}
+
+private func echoCacheChecks(_ r: DishRenderer, shape: Int) -> [(String, Bool)] {
+    let w = 641, h = 443
+    var u = comboUniforms(shape, 0, w: w, h: h)
+    func frame(_ seconds: Float) -> [UInt8]? {
+        u.misc.z = seconds * 0.35
+        return r.render(u, w: w, h: h)
+    }
+    let first = frame(0)
+    let direct = first != nil && r.echo.clouds == nil && first == frame(0) && r.echo.clouds == nil
+    let moved = frame(15)
+    let texture = r.echo.clouds
+    let held = frame(0)
+    let reuse = texture != nil && moved != nil && moved != first && r.echo.clouds === texture
+    let matches = first != nil && first == held
+    u.shp.0 = SIMD4(12, 0.5, 2, 2.5)
+    let relit = frame(10)
+    let knobs = relit != nil && relit != held && r.echo.clouds === texture
+    func rebuild() -> Bool {
+        let cold = frame(10)
+        guard cold != nil, r.echo.clouds == nil, frame(12) != nil else { return false }
+        return r.echo.clouds != nil && cold == frame(10)
+    }
+    u.misc.x += 1
+    let seed = rebuild()
+    u.view.z = 1.4
+    let zoom = rebuild()
+    u.tune.x = 0.8
+    let warp = rebuild()
+    u.look.x = 0
+    let released = frame(10) != nil && r.echo.clouds == nil
+    return [
+        ("echo skips cache allocation for one-off stills", direct),
+        ("echo animates the pulse over the same clouds", reuse && knobs),
+        ("echo cached frames match direct renders", matches),
+        ("echo refreshes the clouds on seed, zoom and warp edits", seed && zoom && warp),
+        ("switching generators releases the echo texture", released)
+    ]
 }

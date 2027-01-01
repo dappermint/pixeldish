@@ -5,7 +5,7 @@ struct Uniforms {
     float4 look;    // shape, dither, pixelSize, colors
     float4 tune;    // warp, contrast, grain, vignette
     float4 misc;    // seed, invert, time, spread
-    float4 view;    // resX, resY, zoom, isPhoto
+    float4 view;    // resX, resY, zoom, source (0 generator, 1 photo, 2 scaled field)
     float4 pal[5];
     float4 shp[2];  // per-shape knobs, see kShapeParams
 };
@@ -45,7 +45,11 @@ static inline float fbm3(float2 p) { return fbmN(p, 3); }
 // running for days never pans the noise into float-precision mush
 static inline float2 loop(float r, float t) { return r * float2(cos(t / r), sin(t / r)); }
 static inline float sstep(float x) { float c = saturate(x); return c * c * (3.0 - 2.0 * c); }
-static inline float bayer2(float2 a) { a = floor(a); return fract(a.x * 0.5 + a.y * a.y * 0.75); }
+// Each recursion only needs the low bit. Squaring the row lost quarter steps on tall screens.
+static inline uint bayer2(uint2 cell) {
+    uint2 bit = cell & 1u;
+    return ((bit.x ^ bit.y) << 1) | bit.y;
+}
 static inline float2x2 rot(float a) { float c = cos(a), s = sin(a); return float2x2(c, s, -s, c); }
 
 // ---------------------------------------------------------------- black holes
@@ -86,8 +90,10 @@ static float diskLight(float r, float lam, float phi, float a, float time, float
     // Two layers crossfade on a 120M cycle, so the shear never winds them finer than a pixel
     float c = tM / 120.0, n = 0.0;
     for (int i = 0; i < 2; ++i) {
-        float f = fract(c + 0.5 * float(i)), ang = phi - om * f * 120.0;
-        float2 q = g + floor(c + 0.5 * float(i)) * 13.1 + r * float2(1.6, 0.9);
+        // Keep the noise coordinates small enough for hash21's fractional
+        // products. Each layer wraps only when its blend weight is zero.
+        float layer = c + 0.5 * float(i), f = fract(layer), ang = phi - om * f * 120.0;
+        float2 q = g + fmod(floor(layer), 32.0) * 13.1 + r * float2(1.6, 0.9);
         n += (1.0 - abs(2.0 * f - 1.0)) * fbm5(q + 1.3 * float2(cos(ang), sin(ang)));
     }
     float gas = mix(1.0, 0.15 + 1.7 * sstep((n - 0.5) * 2.5 + 0.5), saturate(1.6 * turb));
@@ -200,7 +206,14 @@ static Ray kerrRay(float a, float inc, float2 ab, float rin, float rout) {
             if (rc > rin && rc < rout) { o.kind = 1; o.r = rc; o.phi = atan2(c.y, c.x); return o; }
         }
         if (s.u > uh) return o;
-        if (s.u < 0.0) { o.kind = 2; o.dir = s.n; return o; }
+        if (s.u < 0.0) {
+            // Sample the sky at the actual crossing of inverse radius zero.
+            // Using the step endpoint makes adjacent rays jump a whole step.
+            float f = p.u / (p.u - s.u);
+            o.kind = 2;
+            o.dir = normalize(herm(p.n, h * nDot(p, k), s.n, h * nDot(s, k), f));
+            return o;
+        }
     }
     return o;   // still circling the photon sphere: as good as fallen in
 }
@@ -355,7 +368,7 @@ fragment float4 pipesFrag(PipeVOut in [[stage_in]],
 }
 
 // ---------------------------------------------------------------- particles
-// protodisk and magnetar are stateful: particlesSim moves them, particlesVert
+// protodisk and magnetar are stateful: particlesSim moves them, particlesSplat
 // splats them additively into an r16Float density that fmain tone maps into the field
 
 struct Particle { float4 pos; float4 vel; };
@@ -641,8 +654,7 @@ static inline bool behindStar(float3 p, float3 eye) {
     return h2 > 0.0 && len > tca - sqrt(h2);
 }
 
-vertex ParticleVOut particlesVert(uint vid [[vertex_id]], device const Particle *ps [[buffer(0)]],
-                                  constant ParticleUniforms &u [[buffer(1)]]) {
+static inline ParticleVOut projectSprite(uint vid, device const Particle *ps, constant ParticleUniforms &u) {
     Particle P = ps[vid];
     ParticleVOut o;
     o.pos = u.viewProj * float4(P.pos.xyz, 1.0);
@@ -657,9 +669,48 @@ vertex ParticleVOut particlesVert(uint vid [[vertex_id]], device const Particle 
         size = 1.0 + 2.0 * act;
     }
     o.size = clamp(20.0 * size / o.pos.w, 1.0, 24.0);
+    o.size *= u.shp1.w;   // keep a frozen preview's footprint when exporting at display scale
     o.glow *= u.gain / (o.size * o.size);
     if (u.shape != 0 && behindStar(P.pos.xyz, u.eye.xyz)) o.pos = float4(2.0, 2.0, 2.0, 1.0);
     return o;
+}
+
+// Draw the same Gaussian as a point sprite, but skip the tiling cost for millions of tiny primitives.
+// Q16.16 gives the same sum in every execution order, including when two grains hit the same pixel.
+constant float kSplatScale = 65536.0;
+
+kernel void particlesSplat(device const Particle *ps [[buffer(0)]], constant ParticleUniforms &u [[buffer(1)]],
+                           device atomic_uint *pixels [[buffer(2)]], constant uint2 &dim [[buffer(3)]],
+                           uint vid [[thread_position_in_grid]]) {
+    ParticleVOut p = projectSprite(vid, ps, u);
+    if (any(abs(p.pos.xy) > p.pos.w)) return;
+    // Pixel centres are integers in this coordinate system. Clip the square to the target.
+    float2 centre = float2(dim) * (0.5 + float2(0.5, -0.5) * p.pos.xy / p.pos.w) - 0.5;
+    int2 low = max(int2(ceil(centre - 0.5 * p.size)), 0);
+    int2 high = min(int2(ceil(centre + 0.5 * p.size)), int2(dim));
+    float inv = -12.0 / (p.size * p.size);
+    for (int y = low.y; y < high.y; ++y) {
+        for (int x = low.x; x < high.x; ++x) {
+            float2 d = float2(x, y) - centre;
+            uint glow = uint(rint(p.glow * kSplatScale * exp(inv * dot(d, d))));
+            device atomic_uint *pixel = pixels + y * dim.x + x;
+            uint old = atomic_fetch_add_explicit(pixel, glow, memory_order_relaxed);
+            // Saturate an overflowing hotspot instead of wrapping its light back to black.
+            if (old + glow < old) atomic_store_explicit(pixel, 0xffffffffu, memory_order_relaxed);
+        }
+    }
+}
+
+kernel void particlesResolve(device const uint *pixels [[buffer(0)]], texture2d<half, access::write> density [[texture(0)]],
+                             uint2 gid [[thread_position_in_grid]]) {
+    float d = float(pixels[gid.y * density.get_width() + gid.x]) / kSplatScale;
+    density.write(half4(min(d, 65504.0)), gid);
+}
+
+// Fallback for targets too large for the accumulator, including one-off high-resolution exports.
+vertex ParticleVOut particlesVert(uint vid [[vertex_id]], device const Particle *ps [[buffer(0)]],
+                                  constant ParticleUniforms &u [[buffer(1)]]) {
+    return projectSprite(vid, ps, u);
 }
 
 fragment float4 particlesFrag(ParticleVOut in [[stage_in]], float2 pc [[point_coord]]) {
@@ -1001,19 +1052,14 @@ static float fieldOf(int shape, float2 uv, float seed, float warp, float time, f
     case 18: {  // cygnus: a hole on a slow orbit round a supergiant that overflows its Roche lobe
                 // into the hole's disk. Drawn in the frame co-rotating with the orbit, where
                 // the star, stream and disk hold still and the camera circles
-        // p0: star mass (in hole masses), inclination (deg), orbit speed, stream  p1.x: disk temperature
+        // p0: star mass (in hole masses), inclination (deg), orbit speed, stream
+        // p1: disk temperature, L1, surface potential and pole gravity from cygnusParameters
         const float sep = 40.0;
         float ms = p0.x;
         float om2 = (ms + 1.0) / (sep * sep * sep);
         float3 xs = float3(-sep / (ms + 1.0), 0.0, 0.0), xb = float3(sep * ms / (ms + 1.0), 0.0, 0.0);
-        // L1: where gravity and the centrifugal pull cancel on the axis, the gradient falls monotonically
-        float lo = xs.x + 1.0, hi = xb.x - 1.0;
-        for (int i = 0; i < 24; ++i) {
-            float m = 0.5 * (lo + hi);
-            if (ms / ((m - xs.x) * (m - xs.x)) - 1.0 / ((xb.x - m) * (xb.x - m)) - om2 * m > 0.0) lo = m; else hi = m;
-        }
         float3 grad;
-        float l1 = lo, reach = l1 - xs.x, surf = roche(float3(l1, 0.0, 0.0), xs, xb, ms, om2, grad);
+        float l1 = p1.y, reach = l1 - xs.x, surf = p1.z, gpole = p1.w;
         // the disk fills three quarters of the hole's Roche lobe (Eggleton's radius)
         float q3 = pow(1.0 / ms, 1.0 / 3.0);
         float rout = 0.75 * sep * 0.49 * q3 * q3 / (0.6 * q3 * q3 + log(1.0 + q3));
@@ -1032,14 +1078,6 @@ static float fieldOf(int shape, float2 uv, float seed, float warp, float time, f
                     float3 m = 0.5 * (lo3 + hi3);
                     if (roche(m, xs, xb, ms, om2, grad) < surf) hi3 = m; else lo3 = m;
                 }
-                // surface gravity at the pole, the brightest point, found up the spin axis
-                float zlo = 1.0, zhi = reach;
-                for (int j = 0; j < 16; ++j) {
-                    float zm = 0.5 * (zlo + zhi);
-                    if (roche(xs + float3(0.0, 0.0, zm), xs, xb, ms, om2, grad) < surf) zlo = zm; else zhi = zm;
-                }
-                roche(xs + float3(0.0, 0.0, zlo), xs, xb, ms, om2, grad);
-                float gpole = length(grad);
                 roche(hi3, xs, xb, ms, om2, grad);
                 float gn = length(grad);
                 float limb = 1.0 - 0.6 * (1.0 - abs(dot(grad / gn, normalize(v))));
@@ -1270,11 +1308,26 @@ static float3 shade(int dither, float field, float2 uv, float pixelSize, float c
     float2 cell = floor(uv / pixelSize);
     float2 cuv = fract(uv / pixelSize);
 
+    // Each pair of bits selects a quadrant. The half step centres each threshold bin.
+    if (dither == 2 || dither == 3 || dither == 10 || dither == 11) {
+        uint2 xy = uint2(cell);
+        uint rank = bayer2(xy);
+        float bins = 4.0;
+        if (dither != 10) { rank = 4u * rank + bayer2(xy >> 1); bins = 16.0; }
+        if (dither == 3 || dither == 11) { rank = 4u * rank + bayer2(xy >> 2); bins = 64.0; }
+        if (dither == 11) { rank = 4u * rank + bayer2(xy >> 3); bins = 256.0; }
+        float threshold = (float(rank) + 0.5) / bins;
+        float q = min(floor(threshold + levels * field), levels) / levels;
+        return pipeRamp(u, pipeMat, q, colors);
+    }
+    // A one-pixel cell only samples the centre of a dot, line or glyph. Use the midpoint.
+    if (pixelSize == 1.0 && dither >= 5 && dither <= 9) dither = 1;
     if (dither == 8) {          // ascii: glyph density is the shade, palette stays two-tone
         float lvl = min(floor(levels * field + 0.5), levels);
         float3 fg = pipeRamp(u, pipeMat, lvl / levels, colors);
-        float gi = floor(saturate(lvl / levels) * 15.0 + 0.5);
-        float au = ((cuv.x - 0.5) * 0.94 + 0.5 + gi) * 0.0625;
+        float tiles = float(atlas.get_width() / atlas.get_height());
+        float gi = floor((lvl / levels) * (tiles - 1.0) + 0.5);
+        float au = ((cuv.x - 0.5) * 0.94 + 0.5 + gi) / tiles;
         float glyph = atlas.sample(smp, float2(au, cuv.y)).r;
         return glyph > 0.5 ? fg : u.pal[0].rgb;
     }
@@ -1302,26 +1355,23 @@ static float3 shade(int dither, float field, float2 uv, float pixelSize, float c
     float phi = -1.0;
     switch (dither) {
     case 1: phi = 0.5; break;
-    // + 1/(2n^2), half a threshold step: the n x n matrix rounds the field to its nearest level
-    // instead of flooring it, so mean ink matches the field rather than sitting a half step dark
-    case 2: phi = bayer2(cell * 0.5) * 0.25 + bayer2(cell) + 0.03125; break;
-    case 3: phi = bayer2(cell) + 0.0078125
-               + 0.25 * (bayer2(cell * 0.5) + 0.25 * bayer2(cell * 0.25)); break;
     case 4: phi = fract(52.9829189 * fract(dot(cell, float2(0.06711056, 0.00583715)))); break;  // IGN
     // 1 - 2d^2: dot area grows linearly with the threshold, so every level gets a fair share
     case 5: { float2 d = cuv - 0.5; phi = 1.0 - 2.0 * dot(d, d); break; }
     case 6: phi = 1.0 - abs(cuv.y - 0.5) * 2.0; break;
     case 7: phi = 1.0 - (abs(cuv.x - 0.5) + abs(cuv.y - 0.5)); break;
-    // bayer 2 and 16: the same recursion as 4 and 8, one level shallower or deeper
-    case 10: phi = bayer2(cell) + 0.125; break;
-    case 11: phi = bayer2(cell) + 0.001953125
-                + 0.25 * (bayer2(cell * 0.5) + 0.25 * (bayer2(cell * 0.25) + 0.25 * bayer2(cell * 0.125))); break;
     // R2: lattice from the plastic constant (1/g, 1/g^2), the lowest-discrepancy 2D sequence
     // known, so noise-like thresholds without the clumps of hashed noise
     case 12: phi = fract(0.5 + dot(cell, float2(0.75487767, 0.56984029))); break;
     default: phi = -1.0; break;
     }
 
+    // In odd-sized cells, the central pixel (or row) occupies a full threshold bin.
+    // Use its midpoint so even exact black stays black. Leave the outer rings unchanged.
+    if (dither >= 5 && dither <= 7) {
+        float bins = dither == 6 ? pixelSize : pixelSize * pixelSize;
+        phi = min(phi, 1.0 - 0.5 / bins);
+    }
     float qz = phi < 0.0 ? field : min(floor(phi + levels * field), levels) / levels;
     return pipeRamp(u, pipeMat, qz, colors);
 }
@@ -1345,12 +1395,29 @@ fragment float4 ktrace(float4 pos [[position]], constant Uniforms &u [[buffer(0)
     return float4(kerrTrace(screenUV(pos.xy, u), u.misc.x, u.shp[0], u.shp[1]), 0.0, 0.0);
 }
 
+static float generatorField(float2 pos, constant Uniforms &u, texture2d<float> trace,
+                            texture2d<float> filaments, texture2d<half> clouds) {
+    int shape = int(u.look.x);
+    if (shape == 33) return wakeField(trace, filaments, pos, u);
+    if (shape == 34) return echoField(pos, u, clouds);
+    float2 kt = shape == 16 ? trace.read(uint2(pos)).xy : 0.0;
+    return fieldOf(shape, screenUV(pos, u), u.misc.x, u.tune.x, u.misc.z, u.shp[0], u.shp[1], kt);
+}
+
+// Optional low-resolution wallpaper pass. Keep colour, grain and dither at display resolution.
+fragment float coarseField(float4 pos [[position]], constant Uniforms &u [[buffer(0)]],
+                           texture2d<float> trace [[texture(1)]], texture2d<float> filaments [[texture(2)]],
+                           texture2d<half> clouds [[texture(3)]]) {
+    return generatorField(pos.xy, u, trace, filaments, clouds);
+}
+
 fragment float4 fmain(float4 pos [[position]],
                       constant Uniforms &u [[buffer(0)]],
-                      texture2d<float> photo [[texture(0)]],
+                      texture2d<float> image [[texture(0)]],
                       texture2d<float> atlas [[texture(1)]],
                       texture2d<float> trace [[texture(2)]],
-                      texture2d<float> filaments [[texture(3)]])
+                      texture2d<float> filaments [[texture(3)]],
+                      texture2d<half> clouds [[texture(4)]])
 {
     constexpr sampler smp(filter::linear, address::clamp_to_edge);
     float2 res = u.view.xy;
@@ -1359,22 +1426,18 @@ fragment float4 fmain(float4 pos [[position]],
     int pipeMat = 0;
     float field;
     if (u.view.w > 0.5) {
-        field = dot(photo.sample(smp, uv / res).rgb, float3(0.299, 0.587, 0.114));
+        float3 source = image.sample(smp, uv / res).rgb;
+        field = u.view.w > 1.5 ? source.r : dot(source, float3(0.299, 0.587, 0.114));
     } else {
         int shape = int(u.look.x);
         if (shape == 19) {
             float2 pt = trace.read(uint2(uv)).xy;
             field = pt.x;
             pipeMat = int(pt.y + 0.5);
-        } else if (shape == 33) {
-            field = wakeField(trace, filaments, uv, u);
-        } else if (shape == 34) {
-            field = echoField(uv, u);
         } else if (shape == 31 || shape == 32) {
             field = particleField(trace, uv, res, shape == 32, u.shp[1].w);
         } else {
-            float2 kt = shape == 16 ? trace.read(uint2(uv)).xy : 0.0;
-            field = fieldOf(shape, screenUV(uv, u), u.misc.x, u.tune.x, u.misc.z, u.shp[0], u.shp[1], kt);
+            field = generatorField(uv, u, trace, filaments, clouds);
         }
     }
     // contrast, then spread: several shapes only reach the middle of the range
@@ -1409,5 +1472,6 @@ kernel void kerrProbe(device const float4 *q [[buffer(0)]], device float4 *o [[b
                       uint i [[thread_position_in_grid]]) {
     float4 p = q[2 * i], d = q[2 * i + 1];
     Ray h = kerrRay(p.x, p.y, p.zw, d.x, d.y);
-    o[i] = float4(h.kind, h.kind == 1 ? diskShift(h.r, h.lam, p.x) : 0.0, h.r, h.phi);
+    o[i] = h.kind == 2 ? float4(2.0, h.dir)
+                       : float4(h.kind, h.kind == 1 ? diskShift(h.r, h.lam, p.x) : 0.0, h.r, h.phi);
 }

@@ -11,7 +11,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     var model: EditorModel?
     var lastShuffle = Date()
     var lastError: String?
-    private var ticks = 0
+    private var animationTimer: Timer?
+    private var pendingTick = false
     private let probe = ProcessInfo.processInfo.environment["PIXELDISH_PROBE"] != nil
     private var launchPort: CFMessagePort?
 
@@ -35,9 +36,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             wall.onError = { [weak self] in self?.report($0) }
             loadConfig()
             observeDisplays()
+            Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.poll() }
             if !background { openEditor() }
         }
-        Timer.scheduledTimer(withTimeInterval: 1.0 / 20, repeats: true) { [weak self] _ in self?.tick() }
+        for name in [
+            NSWindow.didChangeOcclusionStateNotification,
+            .NSProcessInfoPowerStateDidChange,
+            UserDefaults.didChangeNotification
+        ] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                // A look can write many defaults and order windows in the same turn.
+                // Wait for the surface list to settle before rescheduling it.
+                guard let self, !pendingTick else { return }
+                pendingTick = true
+                DispatchQueue.main.async {
+                    self.pendingTick = false
+                    self.tick()
+                }
+            }
+        }
+        tick()
     }
 
     // Nix starts the store binary, but launchers open a separate copy in Applications.
@@ -79,9 +97,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private func tick() {
-        ticks += 1
-        wall.tick(live: live, hyper: Pref.d.bool(forKey: "hyper"), recount: ticks % 10 == 0)
-        guard !probe, ticks % 40 == 0 else { return }
+        let interval = wall.tick(live: live, hyper: Pref.d.bool(forKey: "hyper"))
+        guard interval != animationTimer?.timeInterval else { return }
+        animationTimer?.invalidate()
+        animationTimer = interval.map { delay in
+            Timer.scheduledTimer(withTimeInterval: delay, repeats: true) { [weak self] _ in self?.tick() }
+        }
+    }
+
+    private func poll() {
         if Config.poll() { loadConfig() }
         if let error = Config.lastError, error != lastError { report(error) }
         shuffleIfDue()
@@ -121,10 +145,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             assignments.look(for: screen.id, main: mainID).map { (screen.id, $0) }
         })
         wall.update(looks)
+        tick()
+        refreshEditorDisplays()
+    }
+
+    func refreshEditorDisplays() {
         guard let model else { return }
         model.displays = displays
         if !displays.contains(where: { $0.id == model.selectedID }) {
-            selectDisplay(mainID)
+            selectDisplay(mainID, keepingPreview: model.isDirty)
         } else if !model.isDirty {
             revertDraft()
         } else {

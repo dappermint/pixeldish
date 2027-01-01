@@ -35,7 +35,41 @@ private final class WallpaperWindow: NSWindow {
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 }
 
+extension WallpaperLook {
+    var animates: Bool {
+        guard photo == nil, speed > 0 else { return false }
+        // PipeDrawer fixes the phase when Travel speed is zero.
+        guard shape == "Pipes", let params = pattern["params"] as? [String: Double] else { return true }
+        return (params["speed"] ?? 1) > 0.001
+    }
+
+    var supportsWarp: Bool {
+        photo == nil && !["Pipes", "Wake", "Protodisk", "Magnetar"].contains(shape)
+    }
+}
+
+// A Metal display link drives higher and lower rates. At 20 Hz the shared
+// timer draws the frames. Only visible simulations need coverage samples.
+struct WallpaperSchedule {
+    let running: Bool
+    let draw: Bool
+    let sampleCoverage: Bool
+
+    init(live: Bool, animates: Bool, visible: Bool, hyper: Bool, shape: Int) {
+        running = live && animates
+        draw = running && visible
+        sampleCoverage = draw && !hyper && kFrameRateShapes.contains(shape)
+    }
+
+    func interval(fps: Int) -> TimeInterval? {
+        guard draw else { return nil }
+        if fps == 20 { return 1.0 / 20 }
+        return sampleCoverage ? 0.5 : nil
+    }
+}
+
 final class WallpaperController {
+    private var nextSample = 0.0
     private var surfaces: [String: WallpaperSurface] = [:]
     var onError: ((String) -> Void)?
 
@@ -83,17 +117,27 @@ final class WallpaperController {
         }
     }
 
-    func tick(live: Bool, hyper: Bool, recount: Bool = false) {
-        guard !surfaces.isEmpty else { return }
+    func tick(live: Bool, hyper: Bool) -> TimeInterval? {
+        let now = ProcessInfo.processInfo.systemUptime
+        let recount = now >= nextSample
+        let scale = Pref.d.bool(forKey: "scaleWallpaperDetail")
         var covers: [CGRect]?
+        var interval: TimeInterval?
         for surface in surfaces.values {
-            let running = live && surface.animates
-            if running, recount, !hyper, kFrameRateShapes.contains(surface.shape) {
+            surface.configureDetail(scale, onError: onError)
+            let schedule = WallpaperSchedule(
+                live: live, animates: surface.animates, visible: surface.isVisible, hyper: hyper, shape: surface.shape
+            )
+            if schedule.sampleCoverage, recount {
                 if covers == nil { covers = windowBounds() }
                 surface.visible = visibleShare(surface.screen.frame, covers: covers ?? [])
             }
-            surface.tick(running: running, hyper: hyper)
+            if let delay = surface.tick(schedule, hyper: hyper) {
+                interval = min(delay, interval ?? delay)
+            }
         }
+        if covers != nil { nextSample = now + 0.5 }
+        return interval
     }
 
     private func windowBounds() -> [CGRect] {
@@ -118,13 +162,15 @@ private final class WallpaperSurface {
     private let window: WallpaperWindow
     private let view: MTKView
     private var pixels: CGSize = .zero
-    private var revision = 0
+    private var snapshotInFlight = false
+    private var snapshotRequested = false
     let renderer: DishRenderer
     private(set) var screen: NSScreen
     private(set) var look: WallpaperLook?
     var visible = 1.0
     var shape: Int { Int(renderer.template?.look.x ?? 0) }
-    var animates: Bool { look?.photo == nil && (renderer.speed ?? 0) > 0 }
+    var animates: Bool { look?.animates == true }
+    var isVisible: Bool { window.occlusionState.contains(.visible) }
 
     init?(_ screen: NSScreen) {
         guard let renderer = DishRenderer(shader: kShaderPath) else { return nil }
@@ -185,10 +231,19 @@ private final class WallpaperSurface {
         return true
     }
 
-    func tick(running: Bool, hyper: Bool) {
-        renderer.paused = !running
-        let draw = running && window.occlusionState.contains(.visible)
-        guard draw || !view.isPaused else { return }
+    func configureDetail(_ scale: Bool, onError: ((String) -> Void)?) {
+        guard let u = renderer.template, WallpaperField.supports(u) else { return }
+        renderer.field.configure(scale) { [weak self] in
+            guard let self, let current = renderer.template, WallpaperField.supports(current) else { return }
+            snapshot(onError: onError)
+        }
+    }
+
+    func tick(_ schedule: WallpaperSchedule, hyper: Bool) -> TimeInterval? {
+        // Keep clocks in sync across linked displays while one is occluded.
+        renderer.paused = !schedule.running
+        let draw = schedule.draw
+        guard draw || !view.isPaused else { return nil }
         let fps = draw ? targetFPS(
             shape: shape, isPhoto: false, hyper: hyper, fps: Double(prefValue("fps")),
             visible: visible, maxFPS: screen.maximumFramesPerSecond
@@ -200,23 +255,47 @@ private final class WallpaperSurface {
             view.enableSetNeedsDisplay = !selfDriven
         }
         if draw, !selfDriven { view.setNeedsDisplay(view.bounds) }
+        return schedule.interval(fps: fps)
     }
 
     func snapshot(onError: ((String) -> Void)?) {
         guard !probe else { return }
-        revision += 1
-        let serial = revision
-        let w = Int(pixels.width), h = Int(pixels.height)
-        let uniforms = renderer.frameUniforms(w: w, h: h, time: renderer.now)
-        guard w > 0, h > 0, let bytes = renderer.render(uniforms, w: w, h: h) else {
+        // Collapse a burst of edits into the current render and one final still.
+        guard !snapshotInFlight else {
+            snapshotRequested = true
+            view.delegate = nil
+            return
+        }
+        let uniforms = renderer.frameUniforms(w: Int(pixels.width), h: Int(pixels.height), time: renderer.now)
+        let submitted = renderer.snapshot(uniforms) { [weak self] frame in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.view.delegate = self.renderer
+                if self.view.isPaused { self.view.setNeedsDisplay(self.view.bounds) }
+                self.saveSnapshot(frame, onError: onError)
+            }
+        }
+        guard submitted else {
+            view.delegate = renderer
             onError?("Couldn’t render a still for \(screen.localizedName).")
             return
         }
+        // A cold disk can keep the GPU busy for hundreds of milliseconds. Avoid
+        // filling the drawable pool and blocking the main thread on the next one.
+        snapshotInFlight = true
+        view.delegate = nil
+    }
+
+    private func saveSnapshot(_ frame: RenderedStill, onError: ((String) -> Void)?) {
+        guard !restartSnapshotIfNeeded(onError: onError) else { return }
         let url = stillURL()
         Self.writer.async { [weak self] in
-            let saved = Self.saveStill(bytes, w: w, h: h, to: url)
+            let saved = frame.pixels().map {
+                Self.saveStill($0, w: frame.texture.width, h: frame.texture.height, to: url)
+            } ?? false
             DispatchQueue.main.async { [weak self] in
-                guard let self, revision == serial else { return }
+                guard let self, !restartSnapshotIfNeeded(onError: onError) else { return }
+                snapshotInFlight = false
                 guard saved else {
                     onError?("Couldn’t save a still for \(screen.localizedName).")
                     return
@@ -228,6 +307,14 @@ private final class WallpaperSurface {
                 }
             }
         }
+    }
+
+    private func restartSnapshotIfNeeded(onError: ((String) -> Void)?) -> Bool {
+        guard snapshotRequested else { return false }
+        snapshotRequested = false
+        snapshotInFlight = false
+        snapshot(onError: onError)
+        return true
     }
 
     private static func saveStill(_ pixels: [UInt8], w: Int, h: Int, to url: URL) -> Bool {

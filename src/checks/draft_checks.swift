@@ -25,7 +25,7 @@ func draftChecks() -> [(String, Bool)] {
     model.load(WallpaperLook(pattern: [:], photo: photo), displayID: "second")
     let cleared = !model.isDirty && !model.undoManager.canUndo && !model.undoManager.canRedo
     model.set("invert", true, label: "Invert")
-    return mirrorDraftChecks() + newPatternChecks() + [
+    return mirrorDraftChecks() + newPatternChecks() + disconnectChecks() + scheduleChecks() + [
         ("one undo reverses a whole slider drag", reversed && redone),
         ("changing shapes clears previous shape parameters", inclination == 75),
         ("custom colours survive switching between palettes", restored),
@@ -89,5 +89,74 @@ private func newPatternChecks() -> [(String, Bool)] {
             "carrying a preview keeps the photo but does not transfer a mirror link",
             model.draft == photo && !model.mirrorOnApply
         )
+    ]
+}
+
+private func disconnectChecks() -> [(String, Bool)] {
+    let app = AppDelegate(), model = EditorModel()
+    let main = DisplayChoice(id: UUID().uuidString, name: "Main", aspect: 1.5)
+    let target = WallpaperLook(["shape": "Wake"])
+    app.model = model
+    app.assignments.fallback = target
+    model.load(WallpaperLook(["shape": "Echo"]), displayID: "other")
+    model.set("contrast", 1.4, label: "Contrast")
+    let edit = model.draft
+
+    // A display change can report no screens before delivering the new main display.
+    app.refreshEditorDisplays()
+    app.displays = [main]
+    app.refreshEditorDisplays()
+    let kept = model.selectedID == main.id && model.draft == edit && model.isDirty
+    model.undoManager.undo()
+    return [
+        ("disconnect keeps a dirty draft on the remaining display", kept),
+        ("undo after disconnect restores the remaining wallpaper", model.draft == target && !model.isDirty)
+    ]
+}
+
+private func scheduleChecks() -> [(String, Bool)] {
+    let photo = WallpaperLook(pattern: [:], photo: URL(fileURLWithPath: "/tmp/example"))
+    let still = WallpaperLook(["shape": "Pipes", "params": ["speed": 0]])
+    let simulation = kShapeNames.firstIndex(of: "Wake") ?? 0
+    let hidden = WallpaperSchedule(live: true, animates: true, visible: false, hyper: false, shape: simulation)
+    let stopped = WallpaperSchedule(live: false, animates: true, visible: true, hyper: false, shape: simulation)
+    let visible = WallpaperSchedule(live: true, animates: true, visible: true, hyper: false, shape: simulation)
+    let hyper = WallpaperSchedule(live: true, animates: true, visible: true, hyper: true, shape: simulation)
+    let field = WallpaperSchedule(live: true, animates: true, visible: true, hyper: false, shape: 0)
+    return [
+        (
+            "photos and stationary pipes stay still",
+            !photo.animates && !still.animates
+                && WallpaperLook(["shape": "Pipes"]).animates
+        ),
+        (
+            "warp is hidden only for photos and generators bypassing it",
+            !photo.supportsWarp &&
+                kShapeNames.filter { !WallpaperLook(["shape": $0]).supportsWarp } == [
+                    "Pipes",
+                    "Protodisk",
+                    "Magnetar",
+                    "Wake"
+                ]
+        ),
+        (
+            "covered clocks stay linked without polling",
+            hidden.running && !hidden.sampleCoverage
+                && hidden.interval(fps: 20) == nil
+        ),
+        (
+            "paused wallpapers stop clocks and polling",
+            !stopped.running && !stopped.sampleCoverage
+                && stopped.interval(fps: 20) == nil
+        ),
+        (
+            "visible simulations sample coverage twice a second",
+            visible.sampleCoverage && visible.interval(fps: 60) == 0.5
+        ),
+        (
+            "maximum refresh uses only the display link",
+            hyper.draw && !hyper.sampleCoverage && hyper.interval(fps: 120) == nil
+        ),
+        ("fields draw at 20 Hz without sampling coverage", !field.sampleCoverage && field.interval(fps: 20) == 0.05)
     ]
 }

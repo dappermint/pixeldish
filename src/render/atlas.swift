@@ -2,8 +2,8 @@ import Metal
 
 // Rendered text only reaches ~0.35 ink coverage even at 16px heavy (measured),
 // so glyphs cannot express a shade range. Instead one fixed rank order over the
-// cell's 64 pixels is inked from the front: cell i gets exactly i/15 coverage,
-// which is an exact, monotonic ramp at any size.
+// cell's 64 pixels is inked from the front. Each of the 17 square tiles adds
+// four pixels of ink, so moving up a level never erases a mark.
 let kAsciiRamp = Array(" .,:;-~=+*xoawm#@")
 
 func makeRampAtlas(_ dev: MTLDevice) -> MTLTexture? {

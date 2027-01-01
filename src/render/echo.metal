@@ -17,17 +17,42 @@ static float4 echoPulse(float4 phase, float scale) {
     return 0.64 * core + 0.36 * tail;
 }
 
-static float echoField(float2 pos, constant Uniforms &u) {
-    float4 knobs = u.shp[0];
-    float2 p = (pos - u.view.xy * float2(0.378, 0.537)) / (u.view.y * max(u.view.z, 0.01));
-    float r2 = dot(p, p), r = sqrt(r2);
-    float2 g = seedPan(u.misc.x);
-    float2 uv = float2x2(0.889, 0.458, -0.458, 0.889) * p;
+static float2 echoPosition(float2 pos, constant Uniforms &u) {
+    return (pos - u.view.xy * float2(0.378, 0.537)) / (u.view.y * max(u.view.z, 0.01));
+}
+
+static float2 echoWarp(float2 uv, float warp, float a, float b) {
+    return uv + (0.4 + 1.2 * warp) * float2(0.115 * a + 0.04 * b, 0.133 * b - 0.058 * a);
+}
+
+constant float2x2 echoBasis(0.889, 0.458, -0.458, 0.889);
+
+// The four large dust fields cost twenty octaves of noise. Round once on both paths
+// to keep a held preview, the wallpaper and a one-off export in agreement.
+static half4 echoDust(float2 uv, float2 g, float warp) {
     float a = cloud(g + uv * float2(2.75, 3.9) + float2(-2.5, 5.5));
     float b = cloud(g + uv * float2(3.4, 3.0) + float2(6.5, 9.2));
-    float2 q = uv + (0.4 + 1.2 * u.tune.x) * float2(0.115 * a + 0.04 * b, 0.133 * b - 0.058 * a);
+    float2 q = echoWarp(uv, warp, a, b);
     float billow = cloud(g + q * float2(5.0, 10.0) + float2(3.6, 5.3));
     float smoke = cloud(g + q * float2(10.0, 21.0) + billow * float2(0.45, -0.25) + float2(9.1, -7.0));
+    return half4(a, b, billow, smoke);
+}
+
+kernel void echoClouds(constant Uniforms &u [[buffer(0)]], texture2d<half, access::write> clouds [[texture(0)]],
+                       uint2 gid [[thread_position_in_grid]]) {
+    float2 uv = echoBasis * echoPosition(float2(gid) + 0.5, u);
+    clouds.write(echoDust(uv, seedPan(u.misc.x), u.tune.x), gid);
+}
+
+static float echoField(float2 pos, constant Uniforms &u, texture2d<half> clouds) {
+    float4 knobs = u.shp[0];
+    float2 p = echoPosition(pos, u);
+    float r2 = dot(p, p), r = sqrt(r2);
+    float2 g = seedPan(u.misc.x);
+    float2 uv = echoBasis * p;
+    float4 layers = float4(is_null_texture(clouds) ? echoDust(uv, g, u.tune.x) : clouds.read(uint2(pos)));
+    float a = layers.x, b = layers.y, billow = layers.z, smoke = layers.w;
+    float2 q = echoWarp(uv, u.tune.x, a, b);
     float fine = (vnoise(g + p * 231.1) - 0.5) * 0.12;
     float gap = 1.0 - 0.985 * bell((r + 0.034 * billow) / 0.154);
     float falloff = (1.0 - 0.925 * bell(r / 0.091)) / (1.0 + 0.88 * r2);

@@ -78,7 +78,7 @@ for slider names and ranges.
 | Echo | [Light travel time and dust layers](../src/render/echo.metal) |
 | Wake | [Stellar wind simulation](../src/render/wake.metal) and [Swift driver](../src/render/wake.swift) |
 | Protodisk and Magnetar | [Particle simulation](../src/render/particles.swift) and [Metal passes](../src/render/shader.metal) |
-| Kerr, Binary and Cygnus | [Black hole rendering](../src/render/shader.metal) and [Kerr tests](../src/checks/selftest.swift) |
+| Kerr, Binary and Cygnus | [Black hole rendering](../src/render/shader.metal), [Cygnus geometry](../src/render/cygnus.swift) and [Kerr tests](../src/checks/black_hole_checks.swift) |
 
 Kerr traces light around a rotating black hole. The `kerrChecks` test
 compares the shadow against Bardeen’s analytic edge. Binary combines two

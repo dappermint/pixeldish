@@ -17,6 +17,9 @@ final class ParticleDrawer {
     let device: MTLDevice
     let sim: MTLComputePipelineState, simDisk: MTLComputePipelineState, simBodies: MTLComputePipelineState
     let draw: MTLRenderPipelineState, deposit: MTLRenderPipelineState, fieldPass: MTLRenderPipelineState
+    private let scatter: MTLComputePipelineState?
+    private let resolve: MTLComputePipelineState?
+    private var sums: MTLBuffer?
     let gridFormat: MTLPixelFormat
     var particles: MTLBuffer?
     var density: MTLTexture?
@@ -79,6 +82,8 @@ final class ParticleDrawer {
         simDisk = sd
         simBodies = sb
         draw = d
+        scatter = lib.makeFunction(name: "particlesSplat").flatMap { try? dev.makeComputePipelineState(function: $0) }
+        resolve = lib.makeFunction(name: "particlesResolve").flatMap { try? dev.makeComputePipelineState(function: $0) }
         deposit = dep
         fieldPass = fp
     }
@@ -86,6 +91,7 @@ final class ParticleDrawer {
     func clear() {
         particles = nil
         density = nil
+        sums = nil
         grid = nil
         moment = nil
         field = nil
@@ -94,31 +100,49 @@ final class ParticleDrawer {
         key = []
     }
 
-    // the count follows the pixel count, so the density slider costs the same on any display
-    func encode(_ cb: MTLCommandBuffer, _ u: Uniforms) {
-        let w = Int(u.view.x), h = Int(u.view.y)
+    private func drawParams(_ u: Uniforms, scale: Float = 1) -> (ParticleUniforms, Float) {
         let isDisk = Int(u.look.x) == kParticleShapes.first
-        let count = min(max(Int(Float(w * h) * u.shp.1.x), 4_096), 1 << 22)
-        let t = u.misc.z * 0.6
         var pu = ParticleUniforms()
         pu.shp0 = u.shp.0
         pu.shp1 = u.shp.1
+        pu.shp1.w = scale
         pu.shape = isDisk ? 0 : 1
-        let cam = Self.camera(u, aspect: Float(w) / Float(max(h, 1)), isDisk: isDisk)
+        let cam = Self.camera(u, aspect: u.view.x / max(u.view.y, 1), isDisk: isDisk)
         pu.viewProj = cam.viewProj
         pu.eye = SIMD4(cam.eye, 0)
-        pxPerUnit = cam.unit * Float(h) / 2
-        // sprites keep their size in pixels and every particle deposits the same total,
-        // so the exposure and the grain per pixel are the same on any display
-        pu.gain = (isDisk ? 0.6 : 0.45) / u.shp.1.x
-        pu.deposit = 1 / (Float(count) * (1 - u.shp.1.y))
+        // A frozen export spreads the same grains over a larger area.
+        pu.gain = (isDisk ? 0.6 : 0.45) / u.shp.1.x * scale * scale
         pu.seed = u.misc.x
+        return (pu, cam.unit * u.view.y / 2)
+    }
+
+    // Draw the live positions into a separate texture before the next simulation step.
+    func frozenDensity(_ cb: MTLCommandBuffer, _ u: Uniforms) -> MTLTexture? {
+        guard let density, let particles else { return nil }
+        let w = Int(u.view.x), h = Int(u.view.y)
+        if w == density.width, h == density.height { return density }
+        guard let target = makeDensity(w: w, h: h) else { return nil }
+        var (pu, _) = drawParams(u, scale: u.view.y / Float(density.height))
+        pu.time = simT
+        let count = particles.length / (2 * MemoryLayout<SIMD4<Float>>.stride)
+        splat(cb, &pu, count, into: target)
+        return target
+    }
+
+    func encode(_ cb: MTLCommandBuffer, _ u: Uniforms) {
+        let w = Int(u.view.x), h = Int(u.view.y)
+        let count = min(max(Int(Float(w * h) * u.shp.1.x), 4_096), 1 << 22)
+        let t = u.misc.z * 0.6
+        var (pu, unit) = drawParams(u)
+        let isDisk = pu.shape == 0
+        pxPerUnit = unit
+        pu.deposit = 1 / (Float(count) * (1 - u.shp.1.y))
 
         // Running particles respond on the next step. At a fixed clock only a fresh simulation can reflect edits.
         let newKey = [u.look.x, u.misc.x, Float(count)]
         let knobs = SIMD4(pu.shp0.y, pu.shp0.z, pu.shp0.w, pu.shp1.y)
         let reset = newKey != key || t < simT || particles == nil || (t == simT && knobs != controls)
-        guard ensure(count: count, w: w, h: h, isDisk: isDisk) else { return }
+        guard ensure(count: count, w: w, h: h, isDisk: isDisk), let density else { return }
         if reset {
             frame = 0
             pu.reset = 1
@@ -149,10 +173,61 @@ final class ParticleDrawer {
 
         controls = knobs
         pu.time = t
-        splat(cb, &pu, count)
+        splat(cb, &pu, count, into: density)
+    }
+}
+
+extension ParticleDrawer {
+    private func splat(_ cb: MTLCommandBuffer, _ pu: inout ParticleUniforms, _ count: Int, into density: MTLTexture) {
+        if !scatterPoints(cb, &pu, count, density) {
+            drawPoints(cb, &pu, count, density)
+        }
+        if let blit = cb.makeBlitCommandEncoder() {
+            blit.generateMipmaps(for: density)
+            blit.endEncoding()
+        }
     }
 
-    private func splat(_ cb: MTLCommandBuffer, _ pu: inout ParticleUniforms, _ count: Int) {
+    private func scatterPoints(
+        _ cb: MTLCommandBuffer, _ pu: inout ParticleUniforms, _ count: Int, _ target: MTLTexture
+    ) -> Bool {
+        // Keep the accumulator for live frames only. A frozen export already has two density textures.
+        let w = target.width, h = target.height, bytes = w * h * MemoryLayout<UInt32>.stride
+        guard let scatter, let resolve, target === density else { return false }
+        // Below 2% density, clearing and resolving the entire screen costs more than drawing the points.
+        guard count * 50 >= w * h, bytes <= 64 * 1_024 * 1_024 else {
+            sums = nil
+            return false
+        }
+        if sums?.length != bytes { sums = device.makeBuffer(length: bytes, options: .storageModePrivate) }
+        guard let sums, let blit = cb.makeBlitCommandEncoder() else { return false }
+        blit.fill(buffer: sums, range: 0 ..< bytes, value: 0)
+        blit.endEncoding()
+        guard let enc = cb.makeComputeCommandEncoder() else { return false }
+        var size = SIMD2(UInt32(w), UInt32(h))
+        enc.setComputePipelineState(scatter)
+        enc.setBuffer(particles, offset: 0, index: 0)
+        enc.setBytes(&pu, length: MemoryLayout<ParticleUniforms>.stride, index: 1)
+        enc.setBuffer(sums, offset: 0, index: 2)
+        enc.setBytes(&size, length: MemoryLayout<SIMD2<UInt32>>.stride, index: 3)
+        enc.dispatchThreads(
+            MTLSize(width: count, height: 1, depth: 1),
+            threadsPerThreadgroup: MTLSize(width: 128, height: 1, depth: 1)
+        )
+        enc.setComputePipelineState(resolve)
+        enc.setBuffer(sums, offset: 0, index: 0)
+        enc.setTexture(target, index: 0)
+        enc.dispatchThreads(
+            MTLSize(width: w, height: h, depth: 1),
+            threadsPerThreadgroup: MTLSize(width: 32, height: 4, depth: 1)
+        )
+        enc.endEncoding()
+        return true
+    }
+
+    private func drawPoints(
+        _ cb: MTLCommandBuffer, _ pu: inout ParticleUniforms, _ count: Int, _ density: MTLTexture
+    ) {
         let rp = MTLRenderPassDescriptor()
         rp.colorAttachments[0].texture = density
         rp.colorAttachments[0].loadAction = .clear
@@ -164,10 +239,6 @@ final class ParticleDrawer {
         enc.setVertexBytes(&pu, length: MemoryLayout<ParticleUniforms>.stride, index: 1)
         enc.drawPrimitives(type: .point, vertexStart: 0, vertexCount: count)
         enc.endEncoding()
-        if let d = density, let blit = cb.makeBlitCommandEncoder() {
-            blit.generateMipmaps(for: d)
-            blit.endEncoding()
-        }
     }
 
     private func dispatch(_ cb: MTLCommandBuffer, _ pu: inout ParticleUniforms, _ count: Int, seed: Float) {
@@ -187,20 +258,22 @@ final class ParticleDrawer {
         enc.endEncoding()
     }
 
+    private func makeDensity(w: Int, h: Int) -> MTLTexture? {
+        let td = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: .r16Float, width: w, height: h, mipmapped: true
+        )
+        td.usage = [.renderTarget, .shaderRead, .shaderWrite]
+        td.storageMode = .private
+        return device.makeTexture(descriptor: td)
+    }
+
     func ensure(count: Int, w: Int, h: Int, isDisk: Bool) -> Bool {
         let bytes = count * MemoryLayout<SIMD4<Float>>.stride * 2
         if (particles?.length ?? 0) !=
             bytes { particles = device.makeBuffer(length: bytes, options: .storageModePrivate) }
         if density?.width != w || density?.height != h {
-            let td = MTLTextureDescriptor.texture2DDescriptor(
-                pixelFormat: .r16Float,
-                width: w,
-                height: h,
-                mipmapped: true
-            )
-            td.usage = [.renderTarget, .shaderRead]
-            td.storageMode = .private
-            density = device.makeTexture(descriptor: td)
+            sums = nil
+            density = makeDensity(w: w, h: h)
         }
         if isDisk, grid == nil {
             let gd = MTLTextureDescriptor.texture2DDescriptor(

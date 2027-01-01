@@ -71,7 +71,9 @@ struct EditorView: View {
             Color(nsColor: .underPageBackgroundColor)
                 .aspectRatio(display?.aspect ?? 16 / 9, contentMode: .fit)
                 .overlay {
-                    LivePreview(look: model.draft, playing: model.playing) { [weak model] in model?.preview = $0 }
+                    LivePreview(look: model.draft, playing: model.playing && model.draft.animates) { [weak model] in
+                        model?.preview = $0
+                    }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 8))
                 .containerRelativeFrame(.vertical) { height, _ in min(max(height * 0.27, 150), 220) }
@@ -81,7 +83,7 @@ struct EditorView: View {
                     "\(photo ? "Photo" : model.draft.shape), \(model.draft.palette), \(model.draft.dither)"
                 )
             HStack {
-                if !photo {
+                if model.draft.animates {
                     Button(
                         model.playing ? "Pause Preview" : "Play Preview",
                         systemImage: model.playing ? "pause.fill" : "play.fill"
@@ -152,7 +154,7 @@ struct EditorView: View {
     private var tuning: some View {
         Section("Tuning") {
             segmented("Pixel Size", "pixelSize", 1 ... 6)
-            if !photo { slider("Warp", "warp") }
+            if model.draft.supportsWarp { slider("Warp", "warp") }
             slider("Contrast", "contrast")
             slider("Grain", "grain")
             slider("Vignette", "vignette")

@@ -73,6 +73,12 @@ to see more flashes, or reduce **Loops** to follow individual arcs.
 
 Choose **Save Pattern** (⌘S) to add a copy to your library. If you want a
 single frame, **Export PNG** saves it at the selected display’s resolution.
+For Wake, Magnetar and Protodisk, the export uses the simulation you see
+when you click the button. You can pause the preview to pick a moment.
+The dither is drawn again at the output resolution.
+
+At **Pixel Size** 1, Halftone, Lines, Diamond, ASCII and Benday use the
+nearest palette colour. Choose a larger size to see the pattern inside each cell.
 
 In **Library**, open the **…** menu beside a pattern to change it.
 
@@ -97,6 +103,8 @@ To link the wallpapers again, choose **Mirror Main Display**, then **Set Wallpap
 
 If you switch displays while editing, choose **Keep Preview** to take your
 draft with you or **Discard Edits** to load the other display’s wallpaper.
+If you disconnect the selected display, Pixeldish carries your unsaved
+preview to the main display. Press **⌘Z** to return to its previous look.
 
 If two monitors swap wallpapers after you reconnect them, their adapters
 may be reporting the same display ID.
@@ -156,6 +164,11 @@ starts paused. Press play below the preview when you want to see it move.
 In **Settings → Wallpaper**, **Simulation Frame Rate** controls Pipes,
 Protodisk, Magnetar and Wake. These slow down when other windows cover them.
 **Use Maximum Refresh Rate** overrides the slider and uses more power.
+
+**Scale Detail with Pixel Size** is off by default. Turn it on to save GPU
+time on this Mac when **Pixel Size** is 2 or higher. Pixeldish draws a
+softer wallpaper but keeps the dither sharp. Photos, Pipes, Protodisk,
+Magnetar, editor previews and PNG exports keep their full detail.
 
 ## Keyboard shortcuts
 

@@ -82,7 +82,26 @@ func particleChecks(_ r: DishRenderer) -> [(String, Bool)] {
         out.append(("\(name) sparse grains read as haze (step \(jump / max(lit, 1)))", lit > 0 && jump / lit < 8))
     }
 
-    return out + diskGravityChecks(r) + diskFlowChecks(r) + diskDustChecks() + diskStructureChecks()
+    return out + splatChecks(r) + diskGravityChecks(r) + diskFlowChecks(r) + diskDustChecks() + diskStructureChecks()
+}
+
+// Exercise both sides of the scatter threshold at an odd size. Reusing the accumulator
+// must clear the previous frame, and pausing must preserve it regardless of thread order.
+private func splatChecks(_ r: DishRenderer) -> [(String, Bool)] {
+    let w = 577, h = 391
+    return kParticleShapes.flatMap { shape in
+        [Float(0.01), 0.3].map { density in
+            var u = rawUniforms(shape, w: w, h: h)
+            u.shp.1.x = density
+            let frame = r.render(u, w: w, h: h)
+            let held = r.render(u, w: w, h: h)
+            let stats = redStats(frame ?? [])
+            return (
+                "\(shapeName(shape)) repeats a held frame at density \(density)",
+                frame == held && stats.hi > 200 && stats.lo < 100
+            )
+        }
+    }
 }
 
 // mono palette, no dither, grain or vignette: the red channel is the field

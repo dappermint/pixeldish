@@ -43,6 +43,9 @@ struct Uniforms {
         var v = shapeParams(shape).map { p in Float(min(max(value(p), p.range.lowerBound), p.range.upperBound)) }
         v += [Float](repeating: 0, count: 8 - v.count)
         shp = (SIMD4(v[0], v[1], v[2], v[3]), SIMD4(v[4], v[5], v[6], v[7]))
+        if shapeName(shape) == "Cygnus" {
+            shp.1 = cygnusParameters(mass: shp.0.x, temperature: shp.1.x)
+        }
     }
 }
 
@@ -136,6 +139,9 @@ final class DishRenderer: NSObject, MTKViewDelegate {
     let pipes: PipeDrawer
     let wake: WakeDrawer
     let particles: ParticleDrawer
+    let echo: EchoCache
+    let field: WallpaperField
+    private(set) var lastFrame: Uniforms?
     var atlas: MTLTexture?
     var photo: MTLTexture?
     // Kerr's geodesics never depend on the clock, only on these, so they are
@@ -213,6 +219,8 @@ final class DishRenderer: NSObject, MTKViewDelegate {
         pipes = pw
         self.wake = wake
         particles = pa
+        echo = EchoCache(device: dev, library: lib)
+        field = WallpaperField(library: lib)
         super.init()
         atlas = makeRampAtlas(dev)
     }
@@ -280,40 +288,36 @@ final class DishRenderer: NSObject, MTKViewDelegate {
     }
 
     func encode(_ cb: MTLCommandBuffer, _ rp: MTLRenderPassDescriptor, _ u: Uniforms) -> Bool {
-        retrace(cb, u)
-        guard let enc = cb.makeRenderCommandEncoder(descriptor: rp) else { return false }
-        var u = u
-        if particles.density != nil { u.shp.1.w = particles.pxPerUnit }
-        if wake.plasma != nil { u.shp.1.w = wake.time }
-        enc.setRenderPipelineState(pipeline)
-        enc.setFragmentBytes(&u, length: MemoryLayout<Uniforms>.stride, index: 0)
-        enc.setFragmentTexture(photo, index: 0)
-        enc.setFragmentTexture(atlas, index: 1)
-        enc.setFragmentTexture(wake.plasma ?? particles.density ?? trace, index: 2)
-        enc.setFragmentTexture(wake.filaments, index: 3)
-        enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
-        enc.endEncoding()
+        let sample = field.sampleSize(u)
+        retrace(cb, sample)
+        echo.prepare(cb, sample)
+        guard field.encode(cb, sample, trace: trace, wake: wake, echo: echo),
+              shade(cb, rp, u, density: particles.density, pxPerUnit: particles.pxPerUnit, coarse: field.texture)
+        else { return false }
+        lastFrame = u
         return true
     }
 
-    // offscreen RGBA8 render; export, --capture, the selftest and the audit all go through here
-    func render(_ u: Uniforms, w: Int, h: Int) -> [UInt8]? {
-        let td = MTLTextureDescriptor.texture2DDescriptor(
-            pixelFormat: .rgba8Unorm,
-            width: w, height: h, mipmapped: false
-        )
-        td.usage = [.renderTarget, .shaderRead]
-        guard let rt = device.makeTexture(descriptor: td), let cb = queue.makeCommandBuffer() else { return nil }
-        let rp = MTLRenderPassDescriptor()
-        rp.colorAttachments[0].texture = rt
-        rp.colorAttachments[0].loadAction = .clear
-        rp.colorAttachments[0].storeAction = .store
-        guard encode(cb, rp, u) else { return nil }
-        cb.commit()
-        cb.waitUntilCompleted()
-        var px = [UInt8](repeating: 0, count: w * h * 4)
-        rt.getBytes(&px, bytesPerRow: w * 4, from: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0)
-        return px
+    func shade(
+        _ cb: MTLCommandBuffer, _ rp: MTLRenderPassDescriptor, _ u: Uniforms,
+        density: MTLTexture?, pxPerUnit: Float, coarse: MTLTexture? = nil
+    ) -> Bool {
+        guard let enc = cb.makeRenderCommandEncoder(descriptor: rp) else { return false }
+        var u = u
+        if density != nil { u.shp.1.w = pxPerUnit }
+        if wake.plasma != nil { u.shp.1.w = wake.time }
+        // Photos and scaled fields are mutually exclusive, so share the sampled input.
+        if coarse != nil { u.view.w = 2 }
+        enc.setRenderPipelineState(pipeline)
+        enc.setFragmentBytes(&u, length: MemoryLayout<Uniforms>.stride, index: 0)
+        enc.setFragmentTexture(coarse ?? photo, index: 0)
+        enc.setFragmentTexture(atlas, index: 1)
+        enc.setFragmentTexture(wake.plasma ?? density ?? trace, index: 2)
+        enc.setFragmentTexture(wake.filaments, index: 3)
+        echo.bind(enc)
+        enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        enc.endEncoding()
+        return true
     }
 
     @discardableResult

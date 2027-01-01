@@ -142,12 +142,22 @@ extension AppDelegate {
         else { return }
         let w = Int(screen.frame.width * screen.backingScaleFactor)
         let h = Int(screen.frame.height * screen.backingScaleFactor)
-        let time = model.preview?.now ?? 0
         let draft = model.draft
+        let time = model.preview?.lastFrame?.misc.z ?? model.preview?.now ?? 0
+        let uniforms = draft.uniforms(w: w, h: h, time: time)
+        let frozen: RenderedStill?
+        if draft.photo == nil, draft.shape == "Wake" || kParticleShapes.contains(Int(uniforms.look.x)) {
+            guard let frame = model.preview?.captureSimulation(uniforms) else {
+                model.message = "The simulation hasn’t drawn this pattern yet. Try again after the preview updates."
+                return
+            }
+            frozen = frame
+        } else {
+            frozen = nil
+        }
         let render = { (url: URL) in
-            let uniforms = draft.uniforms(w: w, h: h, time: time)
             DispatchQueue.global(qos: .userInitiated).async {
-                let ok = writeStill(uniforms, photo: draft.photo, to: url)
+                let ok = writeStill(uniforms, photo: draft.photo, to: url, frozen: frozen)
                 DispatchQueue.main.async {
                     if !ok {
                         model.message = "Couldn’t export this frame. Check the source and destination."
@@ -170,13 +180,17 @@ extension AppDelegate {
     }
 }
 
-// An export has its own render target and cannot advance the running simulation.
-func writeStill(_ uniforms: Uniforms, photo: URL?, to url: URL) -> Bool {
+func writeStill(_ uniforms: Uniforms, photo: URL?, to url: URL, frozen: RenderedStill? = nil) -> Bool {
     let w = Int(uniforms.view.x), h = Int(uniforms.view.y)
-    guard w > 0, h > 0, let renderer = DishRenderer(shader: kShaderPath) else { return false }
-    if let photo, !renderer.loadPhoto(photo) { return false }
-    guard let pixels = renderer.render(uniforms, w: w, h: h),
-          let image = cgImage(pixels, w: w, h: h)
-    else { return false }
+    let bytes: [UInt8]?
+    if let frozen {
+        guard frozen.texture.width == w, frozen.texture.height == h else { return false }
+        bytes = frozen.pixels()
+    } else {
+        guard w > 0, h > 0, let renderer = DishRenderer(shader: kShaderPath) else { return false }
+        if let photo, !renderer.loadPhoto(photo) { return false }
+        bytes = renderer.render(uniforms, w: w, h: h)
+    }
+    guard let pixels = bytes, let image = cgImage(pixels, w: w, h: h) else { return false }
     return writePNG(image, to: url)
 }
